@@ -28,14 +28,20 @@
   .card h2::before{content:"";width:4px;height:15px;background:var(--brand);border-radius:2px}
   .fld{margin-bottom:12px}
   .fld label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:5px}
-  .fld input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--ink);background:var(--soft);transition:.15s}
+  .fld input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;font-size:15px;color:var(--ink);background:var(--soft);transition:.15s}
   .fld input:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   .fld select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:13.5px;color:var(--ink);background:var(--soft);cursor:pointer;transition:.15s}
   .fld select:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .seg{display:flex;background:var(--soft);border-radius:9px;padding:3px;margin-bottom:14px}
-  .seg button{flex:1;padding:8px;border:none;background:transparent;border-radius:7px;font-size:13px;color:var(--sub);cursor:pointer;transition:.15s}
+  .seg button{flex:1;padding:11px;border:none;background:transparent;border-radius:7px;font-size:14px;font-weight:600;color:var(--sub);cursor:pointer;transition:.15s}
   .seg button.on{background:var(--brand);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.3)}
+  /* 参数分组小标题 */
+  .grp{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--brand2);
+       background:linear-gradient(90deg,#eaf1ff,transparent);border-radius:7px;padding:6px 9px;margin:16px 0 10px}
+  .grp:first-of-type{margin-top:6px}
+  .grp .gi{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;
+       background:var(--brand);color:#fff;font-size:11px;font-weight:800;flex:none}
   .hint{font-size:11.5px;color:var(--sub);background:var(--soft);border-left:3px solid var(--brand);padding:8px 10px;border-radius:0 8px 8px 0;margin-top:4px;line-height:1.6}
   .btn{width:100%;padding:11px;border:none;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
   .btn.main{background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
@@ -118,11 +124,11 @@
       <h2>参数设置</h2>
 
       <div class="seg">
-        <button id="modePiece" onclick="setMode('piece')">单片直拼</button>
         <button id="modeMC" class="on" onclick="setMode('mc')">模冲板</button>
         <button id="modeCustom" onclick="setMode('custom')">自定义拼版</button>
       </div>
 
+      <div class="grp"><span class="gi">1</span>大料（整张板材）</div>
       <div class="fld"><label>常用大料尺寸（选择自动填入）</label>
         <select id="sheetPreset" onchange="applyPreset()">
           <option value="auto">⭐ 自动选最高利用率大料</option>
@@ -148,6 +154,7 @@
           <input id="sheetH" type="number" value="1200" min="1">
         </div>
       </div>
+      <div class="grp"><span class="gi">2</span>模冲工艺边（每片四周留边，片间共用）</div>
       <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
         <div style="font-size:10.5px;color:#8a97a8;margin:-2px 0 5px">水平边（上 / 中 / 下）</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px">
@@ -164,6 +171,7 @@
         <div style="font-size:10px;color:#98a5b5;margin-top:5px;line-height:1.5">外框宽 = 成品宽 + 左 + 右 + (列数−1)×中竖边；外框高 = 成品高 + 上 + 下 + (行数−1)×中横边</div>
         <div style="font-size:10px;color:#b9791b;margin-top:4px;line-height:1.5">⚠ 中边由相邻两片共用，冲切后每片各得一半。若客户要求每片工艺边 4mm，中边应填 8mm。</div>
       </div>
+      <div class="grp"><span class="gi">3</span>排布方式</div>
       <div class="fld"><label>排布方式（一张订单只能开一种模具时，选单一朝向）</label>
         <select id="layoutMode" onchange="calc()">
           <option value="mix" selected>智能混排（利用率最高，可能有横竖两种朝向）</option>
@@ -175,6 +183,7 @@
       </div>
       <div class="fld"><label>板间间隙（mm）</label><input id="gap" type="number" value="0" min="0" step="0.1"></div>
 
+      <div class="grp"><span class="gi">4</span>单片与模具尺寸</div>
       <div class="fld"><label>单片尺寸（宽 × 高，mm）</label>
         <div class="row2">
           <input id="pcW" type="number" value="61.15" min="1" step="0.01">
@@ -385,8 +394,8 @@ function layout(W,H,w,h,gap){
 let MODE='mc', RES=null;
 const $=(id)=>document.getElementById(id);
 function setMode(m){
+  if(m!=='mc'&&m!=='custom') m='mc';   // 仅保留模冲板/自定义拼版两种模式
   MODE=m;
-  $('modePiece').classList.toggle('on',m==='piece');
   $('modeMC').classList.toggle('on',m==='mc');
   $('modeCustom').classList.toggle('on',m==='custom');
   $('mcBox').style.display = m==='mc'?'block':'none';
