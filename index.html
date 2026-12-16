@@ -276,6 +276,10 @@
           <div class="ub-grid" id="useGridPer"></div>
           <div class="ub-sub">② 本单合计（按客户数量）</div>
           <div class="ub-grid" id="useGrid"></div>
+          <div id="circleWasteBox" style="display:none">
+            <div class="ub-sub">③ 圆形四边废料（外接方形 − 圆面积，即四个角）</div>
+            <div class="ub-grid" id="useCircleGrid"></div>
+          </div>
           <div class="ub-note" id="useNote"></div>
         </div>
         <div class="formula" id="quoteFormula"></div>
@@ -661,6 +665,30 @@ function quoteCalc(){
     `${qty} 个需 <b>${sheets}</b> 张（整张向上取整）。`+
     `利用平方按<b>${shapeLabel}</b>净面积计（单片 ${netPerPcMM2.toFixed(2)} mm²），`+
     `废料 <b style="color:#dc2626">${wasteRate.toFixed(2)}%</b>（含工艺边 / 间隙 / 拼版余料 / 尾数余料）。`;
+
+  // ---- 圆形四边废料（外接方形 − 圆面积，即四个角）----
+  // 直径 = 单片尺寸的长/宽（用户口径：两者相同），取单片宽
+  const cwBox = $('circleWasteBox');
+  if(shape==='circle'){
+    if(cwBox) cwBox.style.display='';
+    const d = pwDiameter();                                  // 圆直径(mm)
+    const boxArea = d*d;                                     // 外接方形面积(mm²)
+    const circleArea = Math.PI*Math.pow(d/2,2);              // 圆面积(mm²)
+    const cornerPerPc = Math.max(0, boxArea-circleArea);     // 单片四角废料(mm²)
+    const cornerRate = boxArea>0 ? cornerPerPc/boxArea*100 : 0;  // 恒为 21.46%
+    const cornerPerSheetSqm = perSheet*cornerPerPc/1000000;  // 单张四角废料(㎡)
+    const cornerAllSqm = qty*cornerPerPc/1000000;            // 本单四角废料(㎡)
+    $('useCircleGrid').innerHTML =
+      `<div class="ub-cell"><div class="k">圆直径</div><div class="v">${d.toFixed(2)} <small>mm</small></div></div>`+
+      `<div class="ub-cell"><div class="k">外接方形</div><div class="v">${boxArea.toFixed(2)} <small>mm²</small></div></div>`+
+      `<div class="ub-cell"><div class="k">圆面积 πr²</div><div class="v">${circleArea.toFixed(2)} <small>mm²</small></div></div>`+
+      `<div class="ub-cell waste"><div class="k">单片四角废料</div><div class="v">${cornerPerPc.toFixed(2)} <small>mm²</small></div></div>`+
+      `<div class="ub-cell"><div class="k">四角占比</div><div class="v">${cornerRate.toFixed(2)} <small>%</small></div></div>`+
+      `<div class="ub-cell waste"><div class="k">单张四角废料</div><div class="v">${cornerPerSheetSqm.toFixed(3)} <small>㎡</small></div></div>`+
+      `<div class="ub-cell waste"><div class="k">本单四角废料</div><div class="v">${cornerAllSqm.toFixed(3)} <small>㎡</small></div></div>`;
+  }else{
+    if(cwBox) cwBox.style.display='none';
+  }
 
   $('quoteFormula').innerHTML =
     `计算过程：板材 ${board} ÷ ${util.toFixed(2)}% = <b>${boardShare.toFixed(2)}</b> 元/㎡; `+
