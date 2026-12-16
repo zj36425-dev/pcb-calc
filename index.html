@@ -88,6 +88,16 @@
   .qout.hl .v{color:#fff}
   .qout.hl .v small{color:#d1fae5}
   .formula{font-size:10.5px;color:#4b7f68;background:#fff;border-radius:8px;padding:8px 11px;margin-top:10px;line-height:1.7}
+  .use-box{background:#fff;border-radius:10px;padding:11px 12px;margin-top:12px;border:1px solid #bbf7d0}
+  .ub-title{font-size:12px;color:#047857;font-weight:700;margin-bottom:8px}
+  .ub-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  @media(max-width:600px){.ub-grid{grid-template-columns:repeat(2,1fr)}}
+  .ub-cell{text-align:center;background:#f0fdf4;border-radius:8px;padding:9px 6px}
+  .ub-cell .k{font-size:11px;color:#4b7f68}
+  .ub-cell .v{font-size:18px;font-weight:800;color:#047857;margin-top:3px}
+  .ub-cell .v small{font-size:10.5px;color:#4b7f68;font-weight:600}
+  .ub-cell.waste .v{color:#dc2626}
+  .ub-note{font-size:10.5px;color:#4b7f68;margin-top:8px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -238,6 +248,11 @@
         </div>
         <div class="derived" id="quoteDerived"></div>
         <div class="quote-out" id="quoteOut"></div>
+        <div class="use-box">
+          <div class="ub-title">📦 用料核算（按客户数量自动折算）</div>
+          <div class="ub-grid" id="useGrid"></div>
+          <div class="ub-note" id="useNote"></div>
+        </div>
         <div class="formula" id="quoteFormula"></div>
       </div>
 
@@ -577,12 +592,35 @@ function quoteCalc(){
     `<div class="qout"><div class="k">客户需要</div><div class="v">${needSqm.toFixed(3)} <small>㎡（方）</small></div></div>`+
     `<div class="qout hl"><div class="k">报价总额</div><div class="v">¥${total.toFixed(2)}</div></div>`;
 
+  // ---- 用料核算（按整张大料向上取整采购）----
+  const sw=RES.sw, sh=RES.sh;
+  const sheetArea = sw*sh/1000000;                       // 单张大料面积(㎡)
+  const perSheet = RES.totalPcs;                          // 一张大料可出的成品片数
+  const sheets = perSheet>0 && qty>0 ? Math.ceil(qty/perSheet) : 0;  // 需采购大料张数(整张)
+  const buySqm = sheets*sheetArea;                        // 实际采购大料平方(㎡)
+  const netPerPc = RES.unitW*RES.unitH/1000000;           // 单片成品净面积(㎡, 不含工艺边)
+  const usedSqm = qty*(pcs>0?netPerPc/pcs:0);             // 板材利用平方 = 成品净面积
+  const wasteSqm = Math.max(0, buySqm-usedSqm);           // 废料平方 = 采购 − 利用
+  const wasteRate = buySqm>0 ? wasteSqm/buySqm*100 : 0;   // 废料占比
+
+  $('useGrid').innerHTML =
+    `<div class="ub-cell"><div class="k">需采购大料</div><div class="v">${sheets} <small>张</small></div></div>`+
+    `<div class="ub-cell"><div class="k">大料平方（采购）</div><div class="v">${buySqm.toFixed(3)} <small>㎡</small></div></div>`+
+    `<div class="ub-cell"><div class="k">板材利用平方</div><div class="v">${usedSqm.toFixed(3)} <small>㎡</small></div></div>`+
+    `<div class="ub-cell waste"><div class="k">废料平方</div><div class="v">${wasteSqm.toFixed(3)} <small>㎡</small></div></div>`;
+  $('useNote').innerHTML =
+    `单张大料 ${sw}×${sh} = ${sheetArea.toFixed(3)} ㎡，可出 <b>${perSheet}</b> 片；`+
+    `${qty} 个需 <b>${sheets}</b> 张（整张向上取整）。`+
+    `利用平方按成品净面积计，废料 <b style="color:#dc2626">${wasteRate.toFixed(2)}%</b>（含工艺边 / 间隙 / 拼版余料 / 尾数余料）。`;
+
   $('quoteFormula').innerHTML =
     `计算过程：板材 ${board} ÷ ${util.toFixed(2)}% = <b>${boardShare.toFixed(2)}</b> 元/㎡; `+
     `+ 喷锡 ${tin} + 加工费 ${proc} + 锣板 ${rout} = 平米价 <b>${sqmPrice.toFixed(2)}</b> 元/㎡`+
     `<br>单片面积 = ${moldW.toFixed(2)} × ${moldH.toFixed(2)} ÷ ${pcs} ÷ 1,000,000 = <b>${pieceArea.toFixed(6)}</b> ㎡; `+
     `单价 = ${sqmPrice.toFixed(2)} × ${pieceArea.toFixed(6)} = <b>${unitPrice.toFixed(4)}</b> 元/片; `+
-    `数量 ${qty} 个 → 需 <b>${needSqm.toFixed(3)}</b> 方, 合计 <b>¥${total.toFixed(2)}</b>`;
+    `数量 ${qty} 个 → 需 <b>${needSqm.toFixed(3)}</b> 方, 合计 <b>¥${total.toFixed(2)}</b>`+
+    `<br>用料：${qty} ÷ ${perSheet} 片/张 = <b>${sheets}</b> 张大料 × ${sheetArea.toFixed(3)} ㎡ = <b>${buySqm.toFixed(3)}</b> ㎡ 采购; `+
+    `其中利用 <b>${usedSqm.toFixed(3)}</b> ㎡、废料 <b style="color:#dc2626">${wasteSqm.toFixed(3)}</b> ㎡（${wasteRate.toFixed(2)}%）`;
 }
 
 /* ============ 绘图 ============ */
