@@ -223,7 +223,7 @@
         <div class="stat"><div class="k">最优排布单元</div><div class="v" id="sUnit">—</div></div>
         <div class="stat g"><div class="k">折合单片</div><div class="v" id="sPcs">—</div></div>
         <div class="stat"><div class="k">大料利用率</div><div class="v" id="sUtil">—</div></div>
-        <div class="stat"><div class="k">排布单元尺寸</div><div class="v" id="sSize" style="font-size:18px">—</div></div>
+        <div class="stat"><div class="k">模具外框尺寸（含工艺边）</div><div class="v" id="sSize" style="font-size:18px">—</div></div>
       </div>
 
       <div class="card" style="margin-bottom:14px">
@@ -461,13 +461,13 @@ function renderRecommend(){
   $('recoBox').style.display='block';
   const b=cands[0];
   $('recoBest').innerHTML =
-    `最佳：模具 <b>${b.col}列 × ${b.row}行</b> = 成品区 <b>${b.mw.toFixed(2)} × ${b.mh.toFixed(2)} mm</b>（每板 ${b.pcs} 片）<br>`+
-    `含模冲工艺边外框 <b>${b.ow.toFixed(2)} × ${b.oh.toFixed(2)} mm</b>，大料可排 <b>${b.total}</b> 个 = <b>${b.allPcs}</b> 片，利用率 <b style="color:#0f9d58">${b.util.toFixed(2)}%</b>`;
+    `最佳：模具 <b>${b.col}列 × ${b.row}行</b> = 外框尺寸 <b>${b.ow.toFixed(2)} × ${b.oh.toFixed(2)} mm</b>（每板 ${b.pcs} 片，成品区 ${b.mw.toFixed(2)} × ${b.mh.toFixed(2)} mm）<br>`+
+    `大料可排 <b>${b.total}</b> 个 = <b>${b.allPcs}</b> 片，利用率 <b style="color:#0f9d58">${b.util.toFixed(2)}%</b>`;
   // 前 5 名小表
   let html='<table class="compare" style="font-size:11.5px">'
-    +'<thead><tr><th>模具(列×行)</th><th>尺寸mm</th><th>片/板</th><th>利用率</th></tr></thead><tbody>';
+    +'<thead><tr><th>模具(列×行)</th><th>外框mm</th><th>片/板</th><th>利用率</th></tr></thead><tbody>';
   cands.slice(0,5).forEach((c,i)=>{
-    html+=`<tr class="${i===0?'best':''}"><td>${c.col}×${c.row}</td><td>${c.mw.toFixed(1)}×${c.mh.toFixed(1)}</td><td>${c.pcs}</td><td>${c.util.toFixed(2)}%</td></tr>`;
+    html+=`<tr class="${i===0?'best':''}"><td>${c.col}×${c.row}</td><td>${c.ow.toFixed(1)}×${c.oh.toFixed(1)}</td><td>${c.pcs}</td><td>${c.util.toFixed(2)}%</td></tr>`;
   });
   html+='</tbody></table>';
   $('recoTable').innerHTML=html;
@@ -551,12 +551,12 @@ function calc(){
   const util=(r.total*unitW*unitH/(sw*sh)*100);   // 利用率按成品单片净面积
   RES={sw,sh,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
 
-  const edgeInfo=`工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，含边外框 <b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>`;
+  const edgeInfo=`工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，成品区 ${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm`;
   let hint = MODE==='mc'
-    ? `模冲板成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
+    ? `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
     : MODE==='custom'
-    ? `拼版成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>（每版${unitPcs}片）。${edgeInfo}。`
-    : `单片成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>。${edgeInfo}。`;
+    ? `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>（每版${unitPcs}片）。${edgeInfo}。`
+    : `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>。${edgeInfo}。`;
   if(window._autoPicked){
     const a=window._autoPicked;
     const am=sheetMat(a.sw,a.sh);
@@ -566,7 +566,7 @@ function calc(){
   $('sUnit').innerHTML = r.total+' <small>个</small>';
   $('sPcs').innerHTML = totalPcs+' <small>片</small>';
   $('sUtil').innerHTML = util.toFixed(2)+' <small>%</small>';
-  $('sSize').innerHTML = unitW.toFixed(2)+'×'+unitH.toFixed(2)+' <small>mm</small>';
+  $('sSize').innerHTML = cellW.toFixed(2)+'×'+cellH.toFixed(2)+' <small>mm</small>';
 
   $('cmpBody').innerHTML =
     `<tr><td>单元数</td><td>${r.pureV}</td><td>${r.pureH}</td><td class="best">${r.total}</td></tr>`+
