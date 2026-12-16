@@ -62,6 +62,32 @@
   canvas{max-width:100%;height:auto;background:#fff;border-radius:6px}
   footer{margin-top:16px;font-size:12px;color:var(--sub);text-align:center;line-height:1.8}
   .badge{display:inline-block;background:#eaf1ff;color:var(--brand2);padding:2px 9px;border-radius:20px;font-size:11.5px;margin:0 2px}
+  /* 报价模块 */
+  .quote-card{background:linear-gradient(135deg,#f0fdf4,#ecfdf5);border:1px solid #bbf7d0}
+  .quote-card h2{color:#047857}
+  .quote-card h2::before{background:#059669}
+  .quote-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  @media(max-width:900px){.quote-inputs{grid-template-columns:repeat(2,1fr)}}
+  .qfld label{display:block;font-size:11.5px;color:#4b7f68;margin-bottom:4px}
+  .qfld input{width:100%;padding:8px 9px;border:1px solid #bbf7d0;border-radius:8px;font-size:14px;color:var(--ink);background:#fff}
+  .qfld input:focus{outline:none;border-color:#059669;box-shadow:0 0 0 3px rgba(5,150,105,.12)}
+  .derived{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#fff;border-radius:10px;padding:10px 12px;margin-top:12px}
+  @media(max-width:600px){.derived{grid-template-columns:repeat(2,1fr)}}
+  .derived .d{text-align:center}
+  .derived .k{font-size:11px;color:var(--sub)}
+  .derived .v{font-size:15px;font-weight:700;color:#047857;margin-top:2px}
+  .derived .v small{font-size:10.5px;font-weight:600;color:var(--sub)}
+  .quote-out{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  @media(max-width:600px){.quote-out{grid-template-columns:repeat(2,1fr)}}
+  .qout{background:#fff;border-radius:11px;padding:12px 10px;text-align:center;border:1px solid #d1fae5}
+  .qout .k{font-size:11.5px;color:var(--sub)}
+  .qout .v{font-size:22px;font-weight:800;color:#047857;margin-top:4px;line-height:1.15}
+  .qout .v small{font-size:11px;font-weight:600;color:var(--sub)}
+  .qout.hl{background:linear-gradient(135deg,#059669,#047857);border-color:#059669}
+  .qout.hl .k{color:#d1fae5}
+  .qout.hl .v{color:#fff}
+  .qout.hl .v small{color:#d1fae5}
+  .formula{font-size:10.5px;color:#4b7f68;background:#fff;border-radius:8px;padding:8px 11px;margin-top:10px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -199,6 +225,20 @@
           <thead><tr><th>#</th><th>大料尺寸</th><th>可排单元</th><th>折合片数</th><th>利用率</th></tr></thead>
           <tbody id="rankBody"></tbody>
         </table>
+      </div>
+
+      <div class="card quote-card" style="margin-bottom:14px">
+        <h2>快速报价（自动带入上方模具尺寸 / 拼版数 / 利用率）</h2>
+        <div class="quote-inputs">
+          <div class="qfld"><label>板材价（元/㎡）</label><input id="qBoard" type="number" value="45" min="0" step="0.01"></div>
+          <div class="qfld"><label>喷锡（元/㎡）</label><input id="qTin" type="number" value="12" min="0" step="0.01"></div>
+          <div class="qfld"><label>加工费（元/㎡）</label><input id="qProc" type="number" value="18" min="0" step="0.01"></div>
+          <div class="qfld"><label>锣板/成型（元/㎡）</label><input id="qRout" type="number" value="8" min="0" step="0.01"></div>
+          <div class="qfld"><label>数量（个）</label><input id="qQty" type="number" value="10000" min="0" step="1"></div>
+        </div>
+        <div class="derived" id="quoteDerived"></div>
+        <div class="quote-out" id="quoteOut"></div>
+        <div class="formula" id="quoteFormula"></div>
       </div>
 
       <div class="card">
@@ -501,7 +541,48 @@ function calc(){
     `<tr><td>单元数</td><td>${r.pureV}</td><td>${r.pureH}</td><td class="best">${r.total}</td></tr>`+
     `<tr><td>折合单片</td><td>${r.pureV*unitPcs}</td><td>${r.pureH*unitPcs}</td><td class="best">${totalPcs}</td></tr>`;
   renderRecommend();
+  quoteCalc();
   draw();
+}
+
+/* ============ 报价计算 ============ */
+// 平米价 = 板材价÷利用率 + 喷锡 + 加工费 + 锣板
+// 单片面积(㎡) = 模具长×宽 ÷ 拼板数 ÷ 1,000,000
+// 单价 = 平米价 × 单片面积
+// 客户需要的方数 = 数量 × 单片面积
+function quoteCalc(){
+  if(!RES) return;
+  const util=RES.util;                                  // 利用率(%)
+  const moldW=RES.cellW, moldH=RES.cellH;               // 模具尺寸(含工艺边外框, mm)
+  const pcs=RES.unitPcs;                                // 一个模具含多少片
+  const board=num('qBoard'), tin=num('qTin'), proc=num('qProc'), rout=num('qRout');
+  const qty=num('qQty');
+
+  const boardShare = util>0 ? board/(util/100) : 0;      // 板材摊到成品的面积成本
+  const sqmPrice = boardShare + tin + proc + rout;       // 平米价(元/㎡)
+  const pieceArea = pcs>0 ? (moldW*moldH)/pcs/1000000 : 0;  // 单片占用面积(㎡, 模具口径)
+  const unitPrice = sqmPrice*pieceArea;                  // 单价(元/片)
+  const needSqm = pieceArea*qty;                         // 客户需要方数(㎡)
+  const total = unitPrice*qty;                           // 报价总额(元)
+
+  $('quoteDerived').innerHTML =
+    `<div class="d"><div class="k">模具尺寸（长×宽）</div><div class="v">${moldW.toFixed(2)}×${moldH.toFixed(2)} <small>mm</small></div></div>`+
+    `<div class="d"><div class="k">拼版数（每模片数）</div><div class="v">${pcs} <small>片/模</small></div></div>`+
+    `<div class="d"><div class="k">大料利用率</div><div class="v">${util.toFixed(2)} <small>%</small></div></div>`+
+    `<div class="d"><div class="k">单片占用面积</div><div class="v">${pieceArea.toFixed(6)} <small>㎡</small></div></div>`;
+
+  $('quoteOut').innerHTML =
+    `<div class="qout"><div class="k">平米价</div><div class="v">${sqmPrice.toFixed(2)} <small>元/㎡</small></div></div>`+
+    `<div class="qout"><div class="k">单价</div><div class="v">${unitPrice.toFixed(4)} <small>元/片</small></div></div>`+
+    `<div class="qout"><div class="k">客户需要</div><div class="v">${needSqm.toFixed(3)} <small>㎡（方）</small></div></div>`+
+    `<div class="qout hl"><div class="k">报价总额</div><div class="v">¥${total.toFixed(2)}</div></div>`;
+
+  $('quoteFormula').innerHTML =
+    `计算过程：板材 ${board} ÷ ${util.toFixed(2)}% = <b>${boardShare.toFixed(2)}</b> 元/㎡; `+
+    `+ 喷锡 ${tin} + 加工费 ${proc} + 锣板 ${rout} = 平米价 <b>${sqmPrice.toFixed(2)}</b> 元/㎡`+
+    `<br>单片面积 = ${moldW.toFixed(2)} × ${moldH.toFixed(2)} ÷ ${pcs} ÷ 1,000,000 = <b>${pieceArea.toFixed(6)}</b> ㎡; `+
+    `单价 = ${sqmPrice.toFixed(2)} × ${pieceArea.toFixed(6)} = <b>${unitPrice.toFixed(4)}</b> 元/片; `+
+    `数量 ${qty} 个 → 需 <b>${needSqm.toFixed(3)}</b> 方, 合计 <b>¥${total.toFixed(2)}</b>`;
 }
 
 /* ============ 绘图 ============ */
