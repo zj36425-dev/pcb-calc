@@ -101,6 +101,7 @@
   .ub-cell .v{font-size:18px;font-weight:800;color:#047857;margin-top:3px}
   .ub-cell .v small{font-size:10.5px;color:#4b7f68;font-weight:600}
   .ub-cell.waste .v{color:#dc2626}
+  .ub-sub{font-size:11px;color:#047857;font-weight:600;margin:9px 0 5px;padding-left:2px}
   .ub-note{font-size:10.5px;color:#4b7f68;margin-top:8px;line-height:1.6}
 </style>
 </head>
@@ -262,6 +263,9 @@
               </select>
             </div>
           </div>
+          <div class="ub-sub">① 单张大料</div>
+          <div class="ub-grid" id="useGridPer"></div>
+          <div class="ub-sub">② 本单合计（按客户数量）</div>
           <div class="ub-grid" id="useGrid"></div>
           <div class="ub-note" id="useNote"></div>
         </div>
@@ -625,6 +629,17 @@ function quoteCalc(){
   const usedSqm = qty*netPerPcMM2/1000000;               // 板材利用平方 = 成品净面积
   const wasteSqm = Math.max(0, buySqm-usedSqm);           // 废料平方 = 采购 − 利用
   const wasteRate = buySqm>0 ? wasteSqm/buySqm*100 : 0;   // 废料占比
+  // ---- ① 单张大料维度（一张满排）----
+  const perUsedSqm = perSheet*netPerPcMM2/1000000;        // 单张利用平方
+  const perWasteSqm = Math.max(0, sheetArea-perUsedSqm);  // 单张废料平方
+  const perWasteRate = sheetArea>0 ? perWasteSqm/sheetArea*100 : 0;
+
+  $('useGridPer').innerHTML =
+    `<div class="ub-cell"><div class="k">单张面积</div><div class="v">${sheetArea.toFixed(3)} <small>㎡</small></div></div>`+
+    `<div class="ub-cell"><div class="k">单张可出</div><div class="v">${perSheet} <small>片</small></div></div>`+
+    `<div class="ub-cell"><div class="k">单张利用平方</div><div class="v">${perUsedSqm.toFixed(3)} <small>㎡</small></div></div>`+
+    `<div class="ub-cell waste"><div class="k">单张废料平方</div><div class="v">${perWasteSqm.toFixed(3)} <small>㎡</small></div></div>`+
+    `<div class="ub-cell waste"><div class="k">单张废料率</div><div class="v">${perWasteRate.toFixed(2)} <small>%</small></div></div>`;
 
   $('useGrid').innerHTML =
     `<div class="ub-cell"><div class="k">单张大料</div><div class="v">${sheetArea.toFixed(3)} <small>㎡/张</small></div></div>`+
