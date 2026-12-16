@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2563eb">
+<meta name="format-detection" content="telephone=no">
+<title>PCB 拼版计算器 · 利用率测算工具</title>
+<style>
+  :root{
+    --bg:#eef2f7; --card:#ffffff; --ink:#1f2d3d; --sub:#6b7c93;
+    --line:#e2e8f0; --brand:#2563eb; --brand2:#0f4caf;
+    --ok:#0f9d58; --warn:#e67e22; --soft:#f5f8fd;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;padding:18px}
+  .wrap{max-width:1280px;margin:0 auto}
+  header.top{display:flex;align-items:center;gap:14px;padding:16px 20px;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff;border-radius:14px;margin-bottom:16px;box-shadow:0 6px 20px rgba(37,99,235,.25)}
+  header.top .logo{font-size:30px;line-height:1}
+  header.top h1{font-size:20px;font-weight:700}
+  header.top p{font-size:12.5px;opacity:.85;margin-top:2px}
+  .grid{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border-radius:14px;box-shadow:0 2px 12px rgba(31,45,61,.07);padding:18px 20px}
+  .card h2{font-size:15px;margin-bottom:14px;color:var(--brand2);display:flex;align-items:center;gap:7px}
+  .card h2::before{content:"";width:4px;height:15px;background:var(--brand);border-radius:2px}
+  .fld{margin-bottom:12px}
+  .fld label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:5px}
+  .fld input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--ink);background:var(--soft);transition:.15s}
+  .fld input:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .fld select{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:13.5px;color:var(--ink);background:var(--soft);cursor:pointer;transition:.15s}
+  .fld select:focus{outline:none;border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .seg{display:flex;background:var(--soft);border-radius:9px;padding:3px;margin-bottom:14px}
+  .seg button{flex:1;padding:8px;border:none;background:transparent;border-radius:7px;font-size:13px;color:var(--sub);cursor:pointer;transition:.15s}
+  .seg button.on{background:var(--brand);color:#fff;box-shadow:0 2px 6px rgba(37,99,235,.3)}
+  .hint{font-size:11.5px;color:var(--sub);background:var(--soft);border-left:3px solid var(--brand);padding:8px 10px;border-radius:0 8px 8px 0;margin-top:4px;line-height:1.6}
+  .btn{width:100%;padding:11px;border:none;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
+  .btn.main{background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff}
+  .btn.ghost{background:var(--soft);color:var(--sub);border:1px solid var(--line)}
+  .btn.autopick{background:linear-gradient(135deg,#f39c12,#e67e22);color:#fff;box-shadow:0 3px 10px rgba(230,126,34,.3)}
+  .btn.autopick:hover{filter:brightness(1.06)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  @media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--card);border-radius:13px;padding:15px 16px;box-shadow:0 2px 10px rgba(31,45,61,.06)}
+  .stat .k{font-size:12px;color:var(--sub)}
+  .stat .v{font-size:26px;font-weight:800;color:var(--brand2);margin-top:4px;line-height:1.1}
+  .stat .v small{font-size:13px;font-weight:600;color:var(--sub)}
+  .stat.g .v{color:var(--ok)}
+  .compare{width:100%;border-collapse:collapse;font-size:13px;margin-top:2px}
+  .compare th,.compare td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--line)}
+  .compare th{color:var(--sub);font-weight:600;font-size:12px}
+  .compare tr.best td{background:#eaf6ef;color:var(--ok);font-weight:700}
+  .layout-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .toggles{display:flex;gap:8px;align-items:center}
+  .toggles label{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:4px;cursor:pointer}
+  .toggles button{padding:7px 12px;border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:8px;font-size:12.5px;cursor:pointer}
+  .toggles button:hover{background:var(--brand);color:#fff}
+  .canvas-box{overflow:auto;text-align:center;background:var(--soft);border-radius:10px;padding:10px}
+  canvas{max-width:100%;height:auto;background:#fff;border-radius:6px}
+  footer{margin-top:16px;font-size:12px;color:var(--sub);text-align:center;line-height:1.8}
+  .badge{display:inline-block;background:#eaf1ff;color:var(--brand2);padding:2px 9px;border-radius:20px;font-size:11.5px;margin:0 2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">▦</div>
+    <div><h1>PCB 拼版计算器</h1><p>拼版数量 · 利用率 · 可视化布局　一键测算（支持横竖混排）</p></div>
+  </header>
+
+  <div class="grid">
+    <!-- 输入区 -->
+    <aside class="card">
+      <h2>参数设置</h2>
+
+      <div class="seg">
+        <button id="modePiece" onclick="setMode('piece')">单片直拼</button>
+        <button id="modeMC" class="on" onclick="setMode('mc')">模冲板</button>
+        <button id="modeCustom" onclick="setMode('custom')">自定义拼版</button>
+      </div>
+
+      <div class="fld"><label>常用大料尺寸（选择自动填入）</label>
+        <select id="sheetPreset" onchange="applyPreset()">
+          <option value="auto">⭐ 自动选最高利用率大料</option>
+          <option value="1000,1200" selected>1000 × 1200</option>
+          <option value="1200,1000">1200 × 1000</option>
+          <option value="1150,1150">1150 × 1150</option>
+          <option value="1100,1100">1100 × 1100</option>
+          <option value="1200,1050">1200 × 1050</option>
+          <option value="1200,1100">1200 × 1100</option>
+          <option value="1250,1050">1250 × 1050</option>
+          <option value="1410,1060">1410 × 1060</option>
+          <option value="1470,1200">1470 × 1200</option>
+          <option value="1030,1230">1030 × 1230（CEM-1 / 纸基板）</option>
+          <option value="1040,1240">1040 × 1240（FR-4）</option>
+          <option value="1060,1060">1060 × 1060</option>
+          <option value="1080,1230">1080 × 1230</option>
+        </select>
+      </div>
+      <button class="btn autopick" onclick="autoPickBest()">⭐ 一键自动选最优大料（最高利用率）</button>
+      <div class="fld"><label>大料尺寸（宽 × 高，mm）</label>
+        <div class="row2">
+          <input id="sheetW" type="number" value="1000" min="1">
+          <input id="sheetH" type="number" value="1200" min="1">
+        </div>
+      </div>
+      <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
+        <div style="font-size:10.5px;color:#8a97a8;margin:-2px 0 5px">水平边（上 / 中 / 下）</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px">
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">上</div><input id="edgeTop" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidH" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">下</div><input id="edgeBottom" type="number" value="4" min="0" step="0.1"></div>
+        </div>
+        <div style="font-size:10.5px;color:#8a97a8;margin:0 0 5px">竖直边（左 / 中 / 右）</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">左</div><input id="edgeLeft" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidV" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">右</div><input id="edgeRight" type="number" value="4" min="0" step="0.1"></div>
+        </div>
+        <div style="font-size:10px;color:#98a5b5;margin-top:5px;line-height:1.5">外框宽 = 成品宽 + 左 + 右 + (列数−1)×中竖边；外框高 = 成品高 + 上 + 下 + (行数−1)×中横边</div>
+        <div style="font-size:10px;color:#b9791b;margin-top:4px;line-height:1.5">⚠ 中边由相邻两片共用，冲切后每片各得一半。若客户要求每片工艺边 4mm，中边应填 8mm。</div>
+      </div>
+      <div class="fld"><label>排布方式（一张订单只能开一种模具时，选单一朝向）</label>
+        <select id="layoutMode" onchange="calc()">
+          <option value="mix" selected>智能混排（利用率最高，可能有横竖两种朝向）</option>
+          <option value="one">仅单一模具朝向（自动择优横或竖）</option>
+          <option value="h">仅横放（一种模具）</option>
+          <option value="v">仅竖放（一种模具）</option>
+        </select>
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">混排会在同一张大料上出现横、竖两种模具外形；单一朝向保证整张只用一种模具。</div>
+      </div>
+      <div class="fld"><label>板间间隙（mm）</label><input id="gap" type="number" value="0" min="0" step="0.1"></div>
+
+      <div class="fld"><label>单片尺寸（宽 × 高，mm）</label>
+        <div class="row2">
+          <input id="pcW" type="number" value="61.15" min="1" step="0.01">
+          <input id="pcH" type="number" value="61.15" min="1" step="0.01">
+        </div>
+      </div>
+
+      <div id="mcBox">
+        <div class="fld"><label>模冲板内含单片（宽方向列 × 高方向行）</label>
+          <div class="row2">
+            <input id="mcCol" type="number" value="3" min="1" step="1">
+            <input id="mcRow" type="number" value="4" min="1" step="1">
+          </div>
+        </div>
+        <div id="recoBox" style="display:none;margin-bottom:10px">
+          <div style="background:#fff8ec;border:1px solid #f3c98a;border-radius:9px;padding:10px 11px">
+            <div style="font-size:12.5px;color:#b9791b;font-weight:700;margin-bottom:5px">⭐ 模具尺寸推荐（边长150~300/400mm，整数片无余料）</div>
+            <div id="recoBest" style="font-size:12.5px;color:#6b5426;line-height:1.7;margin-bottom:6px"></div>
+            <button class="btn autopick" style="padding:7px;font-size:12.5px" onclick="applyRecommend()">采用推荐模具</button>
+            <div id="recoTable" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="customBox" style="display:none">
+        <div class="fld"><label>拼版尺寸（宽 × 高，mm）</label>
+          <div class="row2">
+            <input id="cuW" type="number" value="183.45" min="1" step="0.01">
+            <input id="cuH" type="number" value="244.6" min="1" step="0.01">
+          </div>
+        </div>
+        <div class="fld"><label>每版含单片数（用于折合片数）</label>
+          <input id="cuPcs" type="number" value="12" min="1" step="1">
+        </div>
+      </div>
+
+      <div class="hint" id="unitHint"></div>
+
+      <button class="btn main" onclick="calc()">重新计算</button>
+      <button class="btn ghost" onclick="reset()">恢复默认（重现 300 片）</button>
+    </aside>
+
+    <!-- 结果区 -->
+    <main>
+      <div class="stats">
+        <div class="stat"><div class="k">最优排布单元</div><div class="v" id="sUnit">—</div></div>
+        <div class="stat g"><div class="k">折合单片</div><div class="v" id="sPcs">—</div></div>
+        <div class="stat"><div class="k">大料利用率</div><div class="v" id="sUtil">—</div></div>
+        <div class="stat"><div class="k">排布单元尺寸</div><div class="v" id="sSize" style="font-size:18px">—</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h2>方案对比</h2>
+        <table class="compare">
+          <thead><tr><th>排法</th><th>纯竖放</th><th>纯横放</th><th>混排最优 ✅</th></tr></thead>
+          <tbody id="cmpBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card" id="rankCard" style="margin-bottom:14px;display:none">
+        <h2>大料利用率排行榜（点上方橙色按钮生成）</h2>
+        <table class="compare">
+          <thead><tr><th>#</th><th>大料尺寸</th><th>可排单元</th><th>折合片数</th><th>利用率</th></tr></thead>
+          <tbody id="rankBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="layout-head">
+          <h2 style="margin:0">拼版布局图</h2>
+          <div class="toggles">
+            <label><input type="checkbox" id="showGrid" checked onchange="draw()"> 单片网格</label>
+            <label><input type="checkbox" id="showNo" checked onchange="draw()"> 编号</label>
+            <button onclick="exportPNG()">导出 PNG</button>
+          </div>
+        </div>
+        <div class="canvas-box"><canvas id="cv"></canvas></div>
+      </div>
+    </main>
+  </div>
+
+  <footer>
+    <span class="badge">算法：条带混排 + 二块分割，取最优</span>
+    <span class="badge">每片四周都有工艺边（外圈上/下/左/右 + 片间中横/中竖共用）· 大料不扣边</span><br>
+    利用率 = 成品单片净面积之和 ÷ 大料面积（所有工艺边均为损耗不计入）。仅供报价与开料估算，实际以厂内模具与设备参数为准。
+  </footer>
+</div>
+
+<script>
+/* ============ 核心求解器 ============ */
+// 在 W×H 可用区内放置 w×h 单元（可旋转90°），单元间隙 gap，返回最多数量与布局块
+// 块 block: {x,y,cols,rows,cellW,cellH}  cellW/cellH 已含朝向（横放 w,h；竖放 h,w）
+function solve(W,H,w,h,gap){
+  if(w<=0||h<=0||W<=0||H<=0) return {total:0,blocks:[],method:'-'};
+  const pw=w+gap, ph=h+gap;                 // 横放单元占位的宽、高
+  const nH=Math.floor((W+gap)/pw);           // 横放：每行个数（单元宽=w）
+  const nV=Math.floor((W+gap)/ph);           // 竖放：每行个数（单元宽=h，占位宽=ph）
+  let best={total:-1,blocks:[],method:'-'};
+
+  // ---- 方法1：条带混排（横带 + 竖带）----
+  // 靠左上排布：单元紧贴大料左上角，余料集中到右侧与底边，便于整块再利用
+  for(let a=0;a*ph<=H+gap;a++){
+    for(let b=0;a*ph+b*pw<=H+gap;b++){
+      const total=a*nH+b*nV;
+      if(total<=best.total) continue;
+      const blocks=[];
+      const bhH=a>0?a*h+(a-1)*gap:0;   // 横放带合并成块的高度
+      const bhV=b>0?b*w+(b-1)*gap:0;   // 竖放带合并成块的高度
+      let y=0;
+      if(a>0){ blocks.push({x:0,y:y,cols:nH,rows:a,cellW:w,cellH:h}); y+=bhH+gap; }
+      if(b>0){ blocks.push({x:0,y:y,cols:nV,rows:b,cellW:h,cellH:w}); }
+      best={total,blocks,method:'混排'};
+    }
+  }
+
+  // ---- 方法2：二块分割（沿X / 沿Y）---- 同样靠左上，两块紧挨
+  // 沿X切：左横块 + 右竖块
+  for(let x=0;x<=W;x++){
+    const cl=Math.floor((x+gap)/pw), rl=Math.floor((H+gap)/ph);   // 左：横放
+    const cr=Math.floor((W-x+gap)/ph), rr=Math.floor((H+gap)/pw); // 右：竖放
+    const total=cl*rl+cr*rr;
+    if(total>best.total){
+      const blocks=[]; let usedX=0;
+      if(cl>0&&rl>0){const bw=cl*w+(cl-1)*gap;
+        blocks.push({x:0,y:0,cols:cl,rows:rl,cellW:w,cellH:h}); usedX=bw+gap;}
+      if(cr>0&&rr>0){
+        blocks.push({x:usedX,y:0,cols:cr,rows:rr,cellW:h,cellH:w});}
+      best={total,blocks,method:'二块'};
+    }
+  }
+  // 沿Y切：上横块 + 下竖块
+  for(let y=0;y<=H;y++){
+    const ct=Math.floor((y+gap)/ph), colT=Math.floor((W+gap)/pw);   // 上：横放
+    const cb=Math.floor((H-y+gap)/pw), colB=Math.floor((W+gap)/ph); // 下：竖放
+    const total=ct*colT+cb*colB;
+    if(total>best.total){
+      const blocks=[]; let usedY=0;
+      if(ct>0&&colT>0){const bh=ct*h+(ct-1)*gap;
+        blocks.push({x:0,y:0,cols:colT,rows:ct,cellW:w,cellH:h}); usedY=bh+gap;}
+      if(cb>0&&colB>0){
+        blocks.push({x:0,y:usedY,cols:colB,rows:cb,cellW:h,cellH:w});}
+      best={total,blocks,method:'二块'};
+    }
+  }
+  best.pureV=Math.floor((W+gap)/ph)*Math.floor((H+gap)/pw); // 全竖放
+  best.pureH=nH*Math.floor((H+gap)/ph);                     // 全横放
+  return best;
+}
+
+// 单一朝向排布：不旋转混用，整张只用一种模具外形
+function solveSingle(W,H,w,h,gap,orient){
+  if(W<=0||H<=0||w<=0||h<=0) return {total:0,blocks:[],method:'-',pureV:0,pureH:0};
+  const make=(cw,ch,label)=>{
+    const pw=cw+gap,ph=ch+gap;
+    const cols=Math.floor((W+gap)/pw), rows=Math.floor((H+gap)/ph);
+    const total=cols*rows;
+    const blocks=total>0?[{x:0,y:0,cols,rows,cellW:cw,cellH:ch}]:[];   // 靠左上，余料集中右侧与底边
+    return {total,blocks,method:label};
+  };
+  const horiz=make(w,h,'纯横放');   // 模具横放：宽w 高h
+  const vert=make(h,w,'纯竖放');    // 模具竖放：宽h 高w
+  let chosen;
+  if(orient==='h') chosen=horiz;
+  else if(orient==='v') chosen=vert;
+  else chosen = horiz.total>=vert.total ? horiz : vert;   // one: 择优
+  chosen.pureV=vert.total; chosen.pureH=horiz.total;
+  return chosen;
+}
+
+// 统一排布入口：按"排布方式"选择混排 / 单一朝向
+function layout(W,H,w,h,gap){
+  const mode=$('layoutMode')?$('layoutMode').value:'mix';
+  if(mode==='mix') return solve(W,H,w,h,gap);
+  return solveSingle(W,H,w,h,gap,mode);
+}
+
+/* ============ 状态与交互 ============ */
+let MODE='mc', RES=null;
+const $=(id)=>document.getElementById(id);
+function setMode(m){
+  MODE=m;
+  $('modePiece').classList.toggle('on',m==='piece');
+  $('modeMC').classList.toggle('on',m==='mc');
+  $('modeCustom').classList.toggle('on',m==='custom');
+  $('mcBox').style.display = m==='mc'?'block':'none';
+  $('customBox').style.display = m==='custom'?'block':'none';
+  window._autoPicked=null;
+  calc();
+}
+function num(id){const v=parseFloat($(id).value);return isFinite(v)?v:0;}
+
+// 常用大料尺寸列表（与下拉框一致）
+const SHEETS=[[1000,1200],[1200,1000],[1150,1150],[1100,1100],[1200,1050],[1200,1100],
+              [1250,1050],[1410,1060],[1470,1200],[1030,1230],[1040,1240],[1060,1060],[1080,1230]];
+// 客户固定板材：大料尺寸与板材类型一一对应（市场通用，客户指定不可混用）
+// 宽高两种朝向都归为同一种板材：1030×1230 = CEM-1/纸基板，1040×1240 = FR-4
+function sheetMat(sw,sh){
+  const a=Math.min(sw,sh), b=Math.max(sw,sh);
+  if(a===1030&&b===1230) return 'CEM-1 / 纸基板';
+  if(a===1040&&b===1240) return 'FR-4';
+  return '';
+}
+
+// 计算当前排布单元尺寸与每版片数（供 calc 与自动选料复用）
+function getUnit(){
+  const pw=num('pcW'),ph=num('pcH');
+  let unitW,unitH,unitPcs;
+  if(MODE==='custom'){
+    unitW=num('cuW'); unitH=num('cuH'); unitPcs=Math.max(1,Math.round(num('cuPcs')));
+  }else if(MODE==='mc'){
+    const col=Math.max(1,Math.round(num('mcCol'))),row=Math.max(1,Math.round(num('mcRow')));
+    unitW=pw*col; unitH=ph*row; unitPcs=col*row;
+  }else{
+    unitW=pw; unitH=ph; unitPcs=1;
+  }
+  return {unitW,unitH,unitPcs};
+}
+
+// 推荐模具尺寸：枚举行列组合，模冲板长宽≥150mm 且 ≤300×400mm，整数片无余料，取大料利用率最高
+let _reco=null;
+function recommendMold(){
+  const pw=num('pcW'),ph=num('pcH');
+  if(pw<=0||ph<=0) return null;
+  const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
+  const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
+  const eMH=num('edgeMidH'),eMV=num('edgeMidV');
+  const cands=[];
+  const LIM=60; // 行列枚举上限
+  for(let col=1;col<=LIM;col++){
+    for(let row=1;row<=LIM;row++){
+      const mw=pw*col, mh=ph*row;   // 模冲板成品区尺寸
+      // 生产要求：模冲板长、宽都不能低于 150mm（模冲板=单片×整数行列，天然无余料）
+      if(mw<150-1e-9 || mh<150-1e-9) continue;
+      // 模冲板尺寸不超过 300×400（任一朝向）—— 按含边外框判定更贴合实际模具外形
+      // 含边外框 = 成品区 + 外圈边 + 片间中边
+      const ow=mw+eL+eR+(col-1)*eMV, oh=mh+eT+eB+(row-1)*eMH;
+      if(!((ow<=300+1e-9&&oh<=400+1e-9)||(ow<=400+1e-9&&oh<=300+1e-9))) continue;
+      const r=layout(sw,sh,ow,oh,gap);
+      if(r.total<=0) continue;
+      const util=r.total*mw*mh/(sw*sh)*100;   // 利用率按成品区净面积算
+      cands.push({col,row,mw,mh,ow,oh,pcs:col*row,total:r.total,allPcs:r.total*col*row,util});
+    }
+  }
+  if(!cands.length) return null;
+  // 利用率优先；利用率相同时，优先每板片数更多（冲一次出更多片，效率更高）；再优先总面积小
+  cands.sort((a,b)=>b.util-a.util || b.pcs-a.pcs || (a.mw*a.mh)-(b.mw*b.mh));
+  return cands;
+}
+function renderRecommend(){
+  if(MODE!=='mc'){ $('recoBox').style.display='none'; return; }
+  const cands=recommendMold();
+  if(!cands){ $('recoBox').style.display='none'; return; }
+  _reco=cands;
+  $('recoBox').style.display='block';
+  const b=cands[0];
+  $('recoBest').innerHTML =
+    `最佳：模具 <b>${b.col}列 × ${b.row}行</b> = 成品区 <b>${b.mw.toFixed(2)} × ${b.mh.toFixed(2)} mm</b>（每板 ${b.pcs} 片）<br>`+
+    `含模冲工艺边外框 <b>${b.ow.toFixed(2)} × ${b.oh.toFixed(2)} mm</b>，大料可排 <b>${b.total}</b> 个 = <b>${b.allPcs}</b> 片，利用率 <b style="color:#0f9d58">${b.util.toFixed(2)}%</b>`;
+  // 前 5 名小表
+  let html='<table class="compare" style="font-size:11.5px">'
+    +'<thead><tr><th>模具(列×行)</th><th>尺寸mm</th><th>片/板</th><th>利用率</th></tr></thead><tbody>';
+  cands.slice(0,5).forEach((c,i)=>{
+    html+=`<tr class="${i===0?'best':''}"><td>${c.col}×${c.row}</td><td>${c.mw.toFixed(1)}×${c.mh.toFixed(1)}</td><td>${c.pcs}</td><td>${c.util.toFixed(2)}%</td></tr>`;
+  });
+  html+='</tbody></table>';
+  $('recoTable').innerHTML=html;
+}
+function applyRecommend(){
+  if(!_reco||!_reco.length) return;
+  const b=_reco[0];
+  $('mcCol').value=b.col; $('mcRow').value=b.row;
+  window._autoPicked=null;
+  calc();
+}
+
+// 一键自动挑最优大料：遍历全部尺寸，按利用率排名，填入最优并展示排行榜
+function autoPickBest(){
+  const {unitW,unitH,unitPcs}=getUnit();
+  const gap=num('gap');
+  const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
+  const eMH=num('edgeMidH'),eMV=num('edgeMidV');
+  const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
+  const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
+  const cellW=unitW+eL+eR+(col-1)*eMV, cellH=unitH+eT+eB+(row-1)*eMH;   // 含片间工艺边外框
+  const rows=SHEETS.map(([sw,sh])=>{
+    const r=layout(sw,sh,cellW,cellH,gap);   // 大料不扣边，排含边外框
+    return {sw,sh,util:r.total*unitW*unitH/(sw*sh)*100,total:r.total,pcs:r.total*unitPcs};
+  });
+  rows.sort((a,b)=>b.util-a.util || b.pcs-a.pcs);
+  const best=rows[0];
+
+  // 填入最优大料
+  $('sheetW').value=best.sw; $('sheetH').value=best.sh;
+  const sel=$('sheetPreset');
+  const match=Array.from(sel.options).find(o=>o.value===best.sw+','+best.sh);
+  sel.value = match ? best.sw+','+best.sh : '';
+  window._autoPicked=best;
+
+  // 渲染排行榜
+  $('rankCard').style.display='block';
+  $('rankBody').innerHTML = rows.map((r,i)=>{
+    const mat=sheetMat(r.sw,r.sh);
+    return `<tr class="${i===0?'best':''}"><td>${i+1}</td><td>${r.sw}×${r.sh}${mat?` <span style="font-size:10.5px;color:#b9791b">(${mat})</span>`:''}</td><td>${r.total}</td><td>${r.pcs}</td><td>${r.util.toFixed(2)}%</td></tr>`;
+  }).join('');
+  calc();
+}
+function applyPreset(){
+  const v=$('sheetPreset').value;
+  if(!v) return;
+  if(v==='auto'){ $('sheetPreset').value='1000,1200'; autoPickBest(); return; }
+  window._autoPicked=null;
+  $('rankCard').style.display='none';
+  const [w,h]=v.split(',').map(Number);
+  $('sheetW').value=w; $('sheetH').value=h;
+  calc();
+}
+function reset(){
+  $('sheetPreset').value='1000,1200';
+  $('layoutMode').value='mix';
+  $('rankCard').style.display='none';
+  window._autoPicked=null;
+  $('sheetW').value=1000;$('sheetH').value=1200;
+  $('edgeTop').value=4;$('edgeBottom').value=4;$('edgeLeft').value=4;$('edgeRight').value=4;
+  $('edgeMidH').value=4;$('edgeMidV').value=4;
+  $('gap').value=0;
+  $('pcW').value=61.15;$('pcH').value=61.15;$('mcCol').value=3;$('mcRow').value=4;
+  setMode('mc');
+}
+function calc(){
+  const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
+  const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
+  const eMH=num('edgeMidH'),eMV=num('edgeMidV');   // 中横边(行与行之间)、中竖边(列与列之间)
+  const pw=num('pcW'),ph=num('pcH');
+  const gu=getUnit();
+  const unitW=gu.unitW,unitH=gu.unitH,unitPcs=gu.unitPcs;
+  const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
+  const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
+  // 每片四周都有工艺边：外框 = 成品区 + 外圈边 + 片间中边；大料不扣边
+  const availW=sw, availH=sh;
+  const cellW=unitW+eL+eR+(col-1)*eMV;   // 宽方向：左+右+(列-1)条中竖边
+  const cellH=unitH+eT+eB+(row-1)*eMH;   // 高方向：上+下+(行-1)条中横边
+  const r=layout(availW,availH,cellW,cellH,gap);
+  const totalPcs=r.total*unitPcs;
+  const util=(r.total*unitW*unitH/(sw*sh)*100);   // 利用率按成品单片净面积
+  RES={sw,sh,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
+
+  const edgeInfo=`工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，含边外框 <b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>`;
+  let hint = MODE==='mc'
+    ? `模冲板成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
+    : MODE==='custom'
+    ? `拼版成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>（每版${unitPcs}片）。${edgeInfo}。`
+    : `单片成品区 <b>${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm</b>。${edgeInfo}。`;
+  if(window._autoPicked){
+    const a=window._autoPicked;
+    const am=sheetMat(a.sw,a.sh);
+    hint += `<br><span style="color:#0f9d58;font-weight:700">⭐ 已从 ${SHEETS.length} 种大料中自动选出：${a.sw}×${a.sh}${am?'（'+am+'）':''}，利用率 ${a.util.toFixed(2)}%（${a.pcs} 片）</span>`;
+  }
+  $('unitHint').innerHTML = hint;
+  $('sUnit').innerHTML = r.total+' <small>个</small>';
+  $('sPcs').innerHTML = totalPcs+' <small>片</small>';
+  $('sUtil').innerHTML = util.toFixed(2)+' <small>%</small>';
+  $('sSize').innerHTML = unitW.toFixed(2)+'×'+unitH.toFixed(2)+' <small>mm</small>';
+
+  $('cmpBody').innerHTML =
+    `<tr><td>单元数</td><td>${r.pureV}</td><td>${r.pureH}</td><td class="best">${r.total}</td></tr>`+
+    `<tr><td>折合单片</td><td>${r.pureV*unitPcs}</td><td>${r.pureH*unitPcs}</td><td class="best">${totalPcs}</td></tr>`;
+  renderRecommend();
+  draw();
+}
+
+/* ============ 绘图 ============ */
+function draw(){
+  if(!RES) return;
+  const cv=$('cv'), ctx=cv.getContext('2d');
+  const {sw,sh,eT,eB,eL,eR,eMH,eMV,availW,availH,r,unitW,unitH,cellW,cellH,pw,ph,col,row}=RES;
+  const showGrid=$('showGrid').checked, showNo=$('showNo').checked;
+  const pad=78, scale=Math.min((1140-2*pad)/sw,(1340-2*pad)/sh);   // 放大画布，模冲板显示更大
+  const LW=sw*scale+2*pad, LH=sh*scale+2*pad;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=LW*dpr;cv.height=LH*dpr;cv.style.width=LW+'px';cv.style.height=LH+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,LW,LH);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,LW,LH);
+  const OX=pad, OY=pad;
+
+  // 大料外框（大料不扣工艺边，整张可用）
+  ctx.fillStyle='#fff';ctx.fillRect(OX,OY,sw*scale,sh*scale);
+  ctx.strokeStyle='#1f2d3d';ctx.lineWidth=2;
+  ctx.strokeRect(OX,OY,sw*scale,sh*scale);
+
+  // 块与单元：外框含全部工艺边；内部 col×row 个成品单片，片间共用一条中边
+  const palette=['#dbeafe','#dcfce7','#fef3c7','#fae8ff','#ffe4e6','#e0f2fe'];
+  let idx=0;
+  const hasEdge=(eT+eB+eL+eR+eMH+eMV)>0;
+  r.blocks.forEach((b,bi)=>{
+    // 竖放块：块宽≈全局高且≠全局宽
+    const rot=Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
+    for(let rr=0;rr<b.rows;rr++) for(let cc=0;cc<b.cols;cc++){
+      const x0=OX+(b.x+cc*(b.cellW+RES.gap))*scale;
+      const y0=OY+(b.y+rr*(b.cellH+RES.gap))*scale;
+      // 逻辑坐标(mm)→屏幕：竖放时顺时针旋转90°
+      const toScreen=(lx,ly)=> rot ? [x0+cellH*scale-ly*scale, y0+lx*scale] : [x0+lx*scale, y0+ly*scale];
+      const rect=(lx,ly,lw,lh,fill,stroke,lw2)=>{
+        const [ax,ay]=toScreen(lx,ly), [bx,by]=toScreen(lx+lw,ly+lh);
+        const rx=Math.min(ax,bx),ry=Math.min(ay,by),rw=Math.abs(bx-ax),rh=Math.abs(by-ay);
+        if(fill){ctx.fillStyle=fill;ctx.fillRect(rx,ry,rw,rh);}
+        if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw2||1;ctx.strokeRect(rx,ry,rw,rh);}
+        return [rx,ry,rw,rh];
+      };
+      // 整块外框（工艺边灰底）
+      rect(0,0,cellW,cellH, hasEdge?'#e8edf3':'#fff', '#1f3a5f',1.3);
+      // 成品单片：每片四周都有边，片间中边由相邻片共用
+      const pieceColor=palette[bi%palette.length];
+      if(showGrid){
+        for(let r2=0;r2<row;r2++) for(let c2=0;c2<col;c2++){
+          const lx=eL+c2*(pw+eMV), ly=eT+r2*(ph+eMH);
+          rect(lx,ly,pw,ph, pieceColor, '#94a3b8',0.8);
+        }
+      }else{
+        rect(eL,eT, cellW-eL-eR, cellH-eT-eB, pieceColor, '#94a3b8',0.8);
+      }
+      if(showNo&&r.total<=80){
+        idx++;
+        const [cx,cy]=toScreen(cellW/2,cellH/2);
+        ctx.fillStyle='rgba(255,255,255,.9)';
+        const tw=28,th=22;
+        ctx.beginPath();ctx.roundRect(cx-tw/2,cy-th/2,tw,th,6);ctx.fill();
+        ctx.fillStyle='#1f3a5f';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(String(idx),cx,cy);
+      }
+    }
+  });
+
+  // 模冲板尺寸标注：混排/二块分割时每一块都标（横放、竖放各自标出），单一朝向只标一块避免拥挤
+  if(r.blocks.length){
+    const isRot=b=>Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
+    const labelAll=(r.method==='混排'||r.method==='二块') || r.blocks.some(isRot);
+    const targets=labelAll?r.blocks:[r.blocks[0]];
+    targets.forEach(b0=>{
+      const rot=isRot(b0);
+      const x0=OX+b0.x*scale, y0=OY+b0.y*scale;
+      const toScreen=(lx,ly)=> rot ? [x0+cellH*scale-ly*scale, y0+lx*scale] : [x0+lx*scale, y0+ly*scale];
+      const [o1x,o1y]=toScreen(0,0), [o2x,o2y]=toScreen(cellW,cellH);
+      const ox=Math.min(o1x,o2x),oy=Math.min(o1y,o2y),ow=Math.abs(o2x-o1x),oh=Math.abs(o2y-o1y);
+      const [p1x,p1y]=toScreen(eL,eT), [p2x,p2y]=toScreen(eL+pw,eT+ph);
+      const px=Math.min(p1x,p2x),py=Math.min(p1y,p2y),pwpx=Math.abs(p2x-p1x),phpx=Math.abs(p2y-p1y);
+      // 外框宽（红）
+      ctx.strokeStyle='#c0392b';ctx.fillStyle='#c0392b';ctx.lineWidth=1.3;
+      ctx.beginPath();ctx.moveTo(ox,oy-12);ctx.lineTo(ox+ow,oy-12);
+      ctx.moveTo(ox,oy-16);ctx.lineTo(ox,oy-8);
+      ctx.moveTo(ox+ow,oy-16);ctx.lineTo(ox+ow,oy-8);ctx.stroke();
+      ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';
+      ctx.fillText('外框'+b0.cellW.toFixed(2),ox+ow/2,oy-14);
+      // 外框高（红）
+      ctx.beginPath();ctx.moveTo(ox-12,oy);ctx.lineTo(ox-12,oy+oh);
+      ctx.moveTo(ox-16,oy);ctx.lineTo(ox-8,oy);
+      ctx.moveTo(ox-16,oy+oh);ctx.lineTo(ox-8,oy+oh);ctx.stroke();
+      ctx.save();ctx.translate(ox-15,oy+oh/2);ctx.rotate(-Math.PI/2);
+      ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText('外框'+b0.cellH.toFixed(2),0,0);ctx.restore();
+      // 单片成品宽高（紫）
+      if(pwpx>16){
+        ctx.strokeStyle='#8e44ad';ctx.fillStyle='#8e44ad';ctx.lineWidth=1;
+        ctx.beginPath();ctx.moveTo(px,py-3);ctx.lineTo(px+pwpx,py-3);ctx.stroke();
+        ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';
+        ctx.fillText('成品'+pw.toFixed(2),px+pwpx/2,py-4);
+        ctx.beginPath();ctx.moveTo(px-3,py);ctx.lineTo(px-3,py+phpx);ctx.stroke();
+        ctx.save();ctx.translate(px-4,py+phpx/2);ctx.rotate(-Math.PI/2);
+        ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(ph.toFixed(2),0,0);ctx.restore();
+      }
+    });
+  }
+
+  // 尺寸标注
+  ctx.strokeStyle='#c0392b';ctx.fillStyle='#c0392b';ctx.lineWidth=1.2;
+  // 宽
+  ctx.beginPath();ctx.moveTo(OX,OY+sh*scale+26);ctx.lineTo(OX+sw*scale,OY+sh*scale+26);
+  ctx.moveTo(OX,OY+sh*scale+21);ctx.lineTo(OX,OY+sh*scale+31);
+  ctx.moveTo(OX+sw*scale,OY+sh*scale+21);ctx.lineTo(OX+sw*scale,OY+sh*scale+31);ctx.stroke();
+  ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
+  ctx.fillText(sw+' mm',OX+sw*scale/2,OY+sh*scale+30);
+  // 高
+  ctx.beginPath();ctx.moveTo(OX-26,OY);ctx.lineTo(OX-26,OY+sh*scale);
+  ctx.moveTo(OX-31,OY);ctx.lineTo(OX-21,OY);
+  ctx.moveTo(OX-31,OY+sh*scale);ctx.lineTo(OX-21,OY+sh*scale);ctx.stroke();
+  ctx.save();ctx.translate(OX-34,OY+sh*scale/2);ctx.rotate(-Math.PI/2);
+  ctx.textBaseline='middle';ctx.fillText(sh+' mm',0,0);ctx.restore();
+  // 工艺边图例（每片四周都有，片间共用中边）
+  if(hasEdge){
+    const ly=OY+sh*scale+52;
+    ctx.fillStyle='#e8edf3';ctx.strokeStyle='#94a3b8';ctx.lineWidth=1;
+    ctx.fillRect(OX,ly-9,16,12);ctx.strokeRect(OX,ly-9,16,12);
+    ctx.fillStyle='#7f8c8d';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillText(`灰带=工艺边：上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm（每片四周都有，片间共用）`,OX+22,ly-3);
+  }
+  // 顶部信息
+  ctx.fillStyle='#1f2d3d';ctx.font='bold 17px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
+  ctx.fillText(`拼版：${r.total} 个单元 = ${RES.totalPcs} 片  |  利用率 ${RES.util.toFixed(2)}%  |  ${r.method}（靠边排布·余料集中右/下）`,OX,14);
+}
+function exportPNG(){
+  if(!RES) return;
+  const cv=$('cv');
+  const a=document.createElement('a');
+  a.download=`拼版_${RES.unitW.toFixed(2)}x${RES.unitH.toFixed(2)}_${RES.totalPcs}片.png`;
+  a.href=cv.toDataURL('image/png');a.click();
+}
+
+// 输入实时更新
+document.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{if(RES)calc();}));
+calc();
+</script>
+</body>
+</html>
