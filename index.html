@@ -154,6 +154,10 @@
           <input id="sheetH" type="number" value="1200" min="1">
         </div>
       </div>
+      <div class="fld"><label>印次安全距离（mm）：丝印网版边缘盲区，大料四周各预留</label>
+        <input id="safeMargin" type="number" value="3" min="0" step="0.1">
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具不能顶到大料边，四周各留这段距离，否则整张整除顶边时丝印印不到、模冲定位不了。填 0 = 不预留。</div>
+      </div>
       <div class="grp"><span class="gi">2</span>模冲工艺边（每片四周留边，片间共用）</div>
       <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
         <div style="font-size:10.5px;color:#8a97a8;margin:-2px 0 5px">水平边（上 / 中 / 下）</div>
@@ -289,6 +293,8 @@
         <div class="layout-head">
           <h2 style="margin:0">拼版布局图</h2>
           <div class="toggles">
+            <label><input type="checkbox" id="showSafe" checked onchange="draw()"> 安全边</label>
+            <label><input type="checkbox" id="showDim" checked onchange="draw()"> 工艺边/间隙标注</label>
             <label><input type="checkbox" id="showGrid" checked onchange="draw()"> 单片网格</label>
             <label><input type="checkbox" id="showNo" checked onchange="draw()"> 编号</label>
             <button onclick="exportPNG()">导出 PNG</button>
@@ -442,6 +448,7 @@ function recommendMold(){
   const pw=num('pcW'),ph=num('pcH');
   if(pw<=0||ph<=0) return null;
   const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
+  const safe=Math.max(0,num('safeMargin'));
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');
   const cands=[];
@@ -455,7 +462,7 @@ function recommendMold(){
       // 含边外框 = 成品区 + 外圈边 + 片间中边
       const ow=mw+eL+eR+(col-1)*eMV, oh=mh+eT+eB+(row-1)*eMH;
       if(!((ow<=300+1e-9&&oh<=400+1e-9)||(ow<=400+1e-9&&oh<=300+1e-9))) continue;
-      const r=layout(sw,sh,ow,oh,gap);
+      const r=layout(Math.max(1,sw-2*safe),Math.max(1,sh-2*safe),ow,oh,gap);
       if(r.total<=0) continue;
       const util=r.total*mw*mh/(sw*sh)*100;   // 利用率按成品区净面积算
       cands.push({col,row,mw,mh,ow,oh,pcs:col*row,total:r.total,allPcs:r.total*col*row,util});
@@ -497,13 +504,14 @@ function applyRecommend(){
 function autoPickBest(){
   const {unitW,unitH,unitPcs}=getUnit();
   const gap=num('gap');
+  const safe=Math.max(0,num('safeMargin'));   // 四周印次安全距离
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');
   const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
   const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
   const cellW=unitW+eL+eR+(col-1)*eMV, cellH=unitH+eT+eB+(row-1)*eMH;   // 含片间工艺边外框
   const rows=SHEETS.map(([sw,sh])=>{
-    const r=layout(sw,sh,cellW,cellH,gap);   // 大料不扣边，排含边外框
+    const r=layout(Math.max(1,sw-2*safe),Math.max(1,sh-2*safe),cellW,cellH,gap);   // 四周扣安全距离后排含边外框
     return {sw,sh,util:r.total*unitW*unitH/(sw*sh)*100,total:r.total,pcs:r.total*unitPcs};
   });
   rows.sort((a,b)=>b.util-a.util || b.pcs-a.pcs);
@@ -540,6 +548,7 @@ function reset(){
   $('rankCard').style.display='none';
   window._autoPicked=null;
   $('sheetW').value=1000;$('sheetH').value=1200;
+  $('safeMargin').value=3;
   $('edgeTop').value=4;$('edgeBottom').value=4;$('edgeLeft').value=4;$('edgeRight').value=4;
   $('edgeMidH').value=4;$('edgeMidV').value=4;
   $('gap').value=0;
@@ -548,6 +557,7 @@ function reset(){
 }
 function calc(){
   const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
+  const safe=Math.max(0,num('safeMargin'));   // 印次安全距离：大料四周各预留
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');   // 中横边(行与行之间)、中竖边(列与列之间)
   const pw=num('pcW'),ph=num('pcH');
@@ -555,16 +565,17 @@ function calc(){
   const unitW=gu.unitW,unitH=gu.unitH,unitPcs=gu.unitPcs;
   const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
   const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
-  // 每片四周都有工艺边：外框 = 成品区 + 外圈边 + 片间中边；大料不扣边
-  const availW=sw, availH=sh;
+  // 印次安全距离：大料四周各留 safe，排布只用扣边后的可用区；利用率分母仍按整张大料（safe 也是损耗）
+  const availW=Math.max(1,sw-2*safe), availH=Math.max(1,sh-2*safe);
   const cellW=unitW+eL+eR+(col-1)*eMV;   // 宽方向：左+右+(列-1)条中竖边
   const cellH=unitH+eT+eB+(row-1)*eMH;   // 高方向：上+下+(行-1)条中横边
   const r=layout(availW,availH,cellW,cellH,gap);
   const totalPcs=r.total*unitPcs;
   const util=(r.total*unitW*unitH/(sw*sh)*100);   // 利用率按成品单片净面积
-  RES={sw,sh,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
+  RES={sw,sh,safe,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
 
-  const edgeInfo=`工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，成品区 ${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm`;
+  const safeInfo=safe>0?`印次安全边四周各 ${safe} mm，可用区 ${availW.toFixed(1)} × ${availH.toFixed(1)} mm；`:'';
+  const edgeInfo=`${safeInfo}工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，成品区 ${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm`;
   let hint = MODE==='mc'
     ? `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
     : MODE==='custom'
@@ -705,8 +716,9 @@ function quoteCalc(){
 function draw(){
   if(!RES) return;
   const cv=$('cv'), ctx=cv.getContext('2d');
-  const {sw,sh,eT,eB,eL,eR,eMH,eMV,availW,availH,r,unitW,unitH,cellW,cellH,pw,ph,col,row}=RES;
+  const {sw,sh,safe,eT,eB,eL,eR,eMH,eMV,availW,availH,r,unitW,unitH,cellW,cellH,pw,ph,col,row}=RES;
   const showGrid=$('showGrid').checked, showNo=$('showNo').checked;
+  const showSafe=$('showSafe').checked, showDim=$('showDim').checked;
   const pad=78, scale=Math.min((1140-2*pad)/sw,(1340-2*pad)/sh);   // 放大画布，模冲板显示更大
   const LW=sw*scale+2*pad, LH=sh*scale+2*pad;
   const dpr=window.devicePixelRatio||1;
@@ -716,10 +728,21 @@ function draw(){
   ctx.fillStyle='#fff';ctx.fillRect(0,0,LW,LH);
   const OX=pad, OY=pad;
 
-  // 大料外框（大料不扣工艺边，整张可用）
+  // 大料外框（整张）
   ctx.fillStyle='#fff';ctx.fillRect(OX,OY,sw*scale,sh*scale);
   ctx.strokeStyle='#1f2d3d';ctx.lineWidth=2;
   ctx.strokeRect(OX,OY,sw*scale,sh*scale);
+
+  // 可用区（扣四周印次安全距离）左上角像素坐标；排布单元都相对可用区定位
+  const UX=OX+safe*scale, UY=OY+safe*scale;
+  // 印次安全距离：淡蓝虚线框 + 顶部标注
+  if(showSafe && safe>0){
+    ctx.save();
+    ctx.strokeStyle='#93b4e6';ctx.lineWidth=1.4;ctx.setLineDash([6,4]);
+    ctx.strokeRect(UX,UY,availW*scale,availH*scale);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   // 块与单元：外框含全部工艺边；内部 col×row 个成品单片，片间共用一条中边
   const palette=['#dbeafe','#dcfce7','#fef3c7','#fae8ff','#ffe4e6','#e0f2fe'];
@@ -729,8 +752,8 @@ function draw(){
     // 竖放块：块宽≈全局高且≠全局宽
     const rot=Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
     for(let rr=0;rr<b.rows;rr++) for(let cc=0;cc<b.cols;cc++){
-      const x0=OX+(b.x+cc*(b.cellW+RES.gap))*scale;
-      const y0=OY+(b.y+rr*(b.cellH+RES.gap))*scale;
+      const x0=UX+(b.x+cc*(b.cellW+RES.gap))*scale;
+      const y0=UY+(b.y+rr*(b.cellH+RES.gap))*scale;
       // 逻辑坐标(mm)→屏幕：竖放时顺时针旋转90°
       const toScreen=(lx,ly)=> rot ? [x0+cellH*scale-ly*scale, y0+lx*scale] : [x0+lx*scale, y0+ly*scale];
       const rect=(lx,ly,lw,lh,fill,stroke,lw2)=>{
@@ -771,7 +794,7 @@ function draw(){
     const targets=labelAll?r.blocks:[r.blocks[0]];
     targets.forEach(b0=>{
       const rot=isRot(b0);
-      const x0=OX+b0.x*scale, y0=OY+b0.y*scale;
+      const x0=UX+b0.x*scale, y0=UY+b0.y*scale;
       const toScreen=(lx,ly)=> rot ? [x0+cellH*scale-ly*scale, y0+lx*scale] : [x0+lx*scale, y0+ly*scale];
       const [o1x,o1y]=toScreen(0,0), [o2x,o2y]=toScreen(cellW,cellH);
       const ox=Math.min(o1x,o2x),oy=Math.min(o1y,o2y),ow=Math.abs(o2x-o1x),oh=Math.abs(o2y-o1y);
@@ -800,7 +823,40 @@ function draw(){
         ctx.save();ctx.translate(px-4,py+phpx/2);ctx.rotate(-Math.PI/2);
         ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(ph.toFixed(2),0,0);ctx.restore();
       }
+      // 工艺边距离标注（灰，只在第一个块标一次，避免太花）
+      if(showDim && b0===r.blocks[0] && hasEdge){
+        ctx.save();
+        ctx.fillStyle='#7f8c8d';ctx.font='9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        // 上边：外框顶到成品顶之间
+        if(eT>0){ const [ax,ay]=toScreen(0,0),[bx,by]=toScreen(cellW,eT);
+          const mx=(Math.min(ax,bx)+Math.max(ax,bx))/2, my=Math.min(ay,by)+(Math.abs(by-ay))*0.5;
+          ctx.fillText('边'+eT,mx,my); }
+        // 左边
+        if(eL>0){ const [ax,ay]=toScreen(0,0),[bx,by]=toScreen(eL,cellH);
+          const mx=Math.min(ax,bx)+(Math.abs(bx-ax))*0.5, my=(Math.min(ay,by)+Math.max(ay,by))/2;
+          ctx.save();ctx.translate(mx,my);ctx.rotate(-Math.PI/2);ctx.fillText('边'+eL,0,0);ctx.restore(); }
+        // 中竖边（列间共用）：第一列成品右边到第二列成品左边
+        if(col>1 && eMV>0){ const [ax,ay]=toScreen(eL+pw,eT),[bx,by]=toScreen(eL+pw+eMV,eT+ph);
+          const mx=(Math.min(ax,bx)+Math.max(ax,bx))/2, my=(Math.min(ay,by)+Math.max(ay,by))/2;
+          ctx.fillStyle='#b9791b';ctx.fillText('中共'+eMV,mx,my);ctx.fillStyle='#7f8c8d'; }
+        // 中横边（行间共用）
+        if(row>1 && eMH>0){ const [ax,ay]=toScreen(eL,eT+ph),[bx,by]=toScreen(eL+pw,eT+ph+eMH);
+          const mx=(Math.min(ax,bx)+Math.max(ax,bx))/2, my=(Math.min(ay,by)+Math.max(ay,by))/2;
+          ctx.fillStyle='#b9791b';ctx.save();ctx.translate(mx,my);ctx.rotate(-Math.PI/2);ctx.fillText('中共'+eMH,0,0);ctx.restore();ctx.fillStyle='#7f8c8d'; }
+        ctx.restore();
+      }
     });
+    // 板间间隙标注（灰/橙，仅 gap>0 时，在相邻两块之间标一次）
+    if(showDim && RES.gap>0 && r.blocks.length>=2){
+      const b=r.blocks[0], nb=r.blocks[1];
+      // 取第一块右上到相邻块的水平间距（若相邻块在同排右侧）
+      if(Math.abs(b.y-nb.y)<1e-6 && nb.x>b.x){
+        const gx=UX+(b.x+b.cellW)*scale + RES.gap*scale/2;
+        const gy=UY+b.y*scale + Math.min(cellH*scale,30);
+        ctx.fillStyle='#b9791b';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText('间隙'+RES.gap,gx,gy);
+      }
+    }
   }
 
   // 尺寸标注
@@ -817,9 +873,17 @@ function draw(){
   ctx.moveTo(OX-31,OY+sh*scale);ctx.lineTo(OX-21,OY+sh*scale);ctx.stroke();
   ctx.save();ctx.translate(OX-34,OY+sh*scale/2);ctx.rotate(-Math.PI/2);
   ctx.textBaseline='middle';ctx.fillText(sh+' mm',0,0);ctx.restore();
+  // 安全边图例（淡蓝虚线）
+  if(showSafe && safe>0){
+    const ly=OY+sh*scale+50;
+    ctx.save();ctx.strokeStyle='#93b4e6';ctx.lineWidth=1.4;ctx.setLineDash([5,3]);
+    ctx.strokeRect(OX,ly-9,16,12);ctx.setLineDash([]);
+    ctx.fillStyle='#3b6fc4';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillText(`淡蓝虚线=印次安全边：四周各 ${safe} mm（丝印网版盲区，模具不顶大料边）`,OX+22,ly-3);ctx.restore();
+  }
   // 工艺边图例（每片四周都有，片间共用中边）
   if(hasEdge){
-    const ly=OY+sh*scale+52;
+    const ly=OY+sh*scale+(showSafe&&safe>0?70:52);
     ctx.fillStyle='#e8edf3';ctx.strokeStyle='#94a3b8';ctx.lineWidth=1;
     ctx.fillRect(OX,ly-9,16,12);ctx.strokeRect(OX,ly-9,16,12);
     ctx.fillStyle='#7f8c8d';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
@@ -827,7 +891,8 @@ function draw(){
   }
   // 顶部信息
   ctx.fillStyle='#1f2d3d';ctx.font='bold 17px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
-  ctx.fillText(`拼版：${r.total} 个单元 = ${RES.totalPcs} 片  |  利用率 ${RES.util.toFixed(2)}%  |  ${r.method}（靠边排布·余料集中右/下）`,OX,14);
+  const safeTxt=safe>0?`  |  四周留安全边 ${safe}mm`:'';
+  ctx.fillText(`拼版：${r.total} 个单元 = ${RES.totalPcs} 片  |  利用率 ${RES.util.toFixed(2)}%  |  ${r.method}${safeTxt}（靠安全边内排布·余料集中右/下）`,OX,14);
 }
 function exportPNG(){
   if(!RES) return;
