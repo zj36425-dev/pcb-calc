@@ -158,15 +158,15 @@
       <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
         <div style="font-size:10.5px;color:#8a97a8;margin:-2px 0 5px">水平边（上 / 中 / 下）</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px">
-          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">上</div><input id="edgeTop" type="number" value="4" min="0" step="0.1"></div>
-          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidH" type="number" value="4" min="0" step="0.1"></div>
-          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">下</div><input id="edgeBottom" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">上</div><input id="edgeTop" type="number" value="0" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidH" type="number" value="0" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">下</div><input id="edgeBottom" type="number" value="0" min="0" step="0.1"></div>
         </div>
         <div style="font-size:10.5px;color:#8a97a8;margin:0 0 5px">竖直边（左 / 中 / 右）</div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
-          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">左</div><input id="edgeLeft" type="number" value="4" min="0" step="0.1"></div>
-          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidV" type="number" value="4" min="0" step="0.1"></div>
-          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">右</div><input id="edgeRight" type="number" value="4" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">左</div><input id="edgeLeft" type="number" value="0" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#b9791b;margin-bottom:3px">中(片间)</div><input id="edgeMidV" type="number" value="0" min="0" step="0.1"></div>
+          <div><div style="font-size:11px;color:#6b7c93;margin-bottom:3px">右</div><input id="edgeRight" type="number" value="0" min="0" step="0.1"></div>
         </div>
         <div style="font-size:10px;color:#98a5b5;margin-top:5px;line-height:1.5">外框宽 = 成品宽 + 左 + 右 + (列数−1)×中竖边；外框高 = 成品高 + 上 + 下 + (行数−1)×中横边</div>
         <div style="font-size:10px;color:#b9791b;margin-top:4px;line-height:1.5">⚠ 中边由相邻两片共用，冲切后每片各得一半。若客户要求每片工艺边 4mm，中边应填 8mm。</div>
@@ -182,11 +182,11 @@
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">混排会在同一张大料上出现横、竖两种模具外形；单一朝向保证整张只用一种模具。</div>
       </div>
       <div class="fld"><label>A料安全边（mm）：每条料条四周留，料条之间共享一条</label>
-        <input id="safeMargin" type="number" value="3" min="0" step="0.1">
+        <input id="safeMargin" type="number" value="4" min="0" step="0.1">
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具串成的每条料条（A料/B料）四周各留这段距离给丝印/模冲定位；相邻料条之间只留一条（不是各留一份变两倍）。填 0 = 不预留，退回旧算法。</div>
       </div>
-      <div class="fld"><label>板间间隙（mm）：同一条料条内，模具与模具之间</label><input id="gap" type="number" value="1" min="0" step="0.1">
-        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">这是料条内部相邻模具之间的间隙（至少 1mm）；料条与料条之间的间隙用上面的 A料安全边。基准示例用 1mm。</div>
+      <div class="fld"><label>板间间隙（mm）：同一条料条内，模具与模具之间</label><input id="gap" type="number" value="2" min="0" step="0.1">
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">这是料条内部相邻模具之间的间隙（建议≥1mm）；料条与料条之间的间隙用上面的 A料安全边。默认 2mm。</div>
       </div>
 
       <div class="grp"><span class="gi">4</span>单片与模具尺寸</div>
@@ -229,7 +229,7 @@
       <div class="hint" id="unitHint"></div>
 
       <button class="btn main" onclick="calc()">重新计算</button>
-      <button class="btn ghost" onclick="reset()">恢复默认（重现 300 片）</button>
+      <button class="btn ghost" onclick="reset()">恢复默认参数</button>
     </aside>
 
     <!-- 结果区 -->
@@ -319,7 +319,7 @@
 /* ============ 核心求解器（料条模型）============
    料条 = 同一朝向的模具沿大料某方向串成的一条长条（即厂里说的 A料 / B料）。
    · 条内：相邻模具间隙 = 板间间隙 gi（用户填，≥1mm）
-   · 条间 / 料条到大料边：安全边 sf（用户填，默认3mm，相邻料条共享一条，不叠加成6mm）
+   · 条间 / 料条到大料边：安全边 sf（用户填，默认4mm，相邻料条共享一条，不叠加成6mm）
    · 大料本身不扣边，利用率分母仍按整张大料（保持与工程部口径一致）。
    · sf=0 时条间退化为 gi，等同旧算法（工程部基准：gap=1 → 252片）。
    块 block: {x,y,cols,rows,cellW,cellH,gx,gy}  gx/gy=该块列/行方向的实际间隙，供绘图用。
@@ -531,10 +531,10 @@ function reset(){
   $('rankCard').style.display='none';
   window._autoPicked=null;
   $('sheetW').value=1000;$('sheetH').value=1200;
-  $('safeMargin').value=3;
-  $('edgeTop').value=4;$('edgeBottom').value=4;$('edgeLeft').value=4;$('edgeRight').value=4;
-  $('edgeMidH').value=4;$('edgeMidV').value=4;
-  $('gap').value=1;
+  $('safeMargin').value=4;
+  $('edgeTop').value=0;$('edgeBottom').value=0;$('edgeLeft').value=0;$('edgeRight').value=0;
+  $('edgeMidH').value=0;$('edgeMidV').value=0;
+  $('gap').value=2;
   $('pcW').value=61.15;$('pcH').value=61.15;$('mcCol').value=3;$('mcRow').value=4;
   setMode('mc');
 }
