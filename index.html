@@ -154,9 +154,9 @@
           <input id="sheetH" type="number" value="1200" min="1">
         </div>
       </div>
-      <div class="fld"><label>印次安全距离（mm）：丝印网版边缘盲区，大料四周各预留</label>
+      <div class="fld"><label>A料安全边（mm）：每条料条四周留，料条之间共享一条</label>
         <input id="safeMargin" type="number" value="3" min="0" step="0.1">
-        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具不能顶到大料边，四周各留这段距离，否则整张整除顶边时丝印印不到、模冲定位不了。填 0 = 不预留。</div>
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具串成的每条料条（A料/B料）四周各留这段距离给丝印/模冲定位；相邻料条之间只留一条（不是各留一份变两倍）。填 0 = 不预留，退回旧算法。</div>
       </div>
       <div class="grp"><span class="gi">2</span>模冲工艺边（每片四周留边，片间共用）</div>
       <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
@@ -185,7 +185,9 @@
         </select>
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">混排会在同一张大料上出现横、竖两种模具外形；单一朝向保证整张只用一种模具。</div>
       </div>
-      <div class="fld"><label>板间间隙（mm）</label><input id="gap" type="number" value="0" min="0" step="0.1"></div>
+      <div class="fld"><label>板间间隙（mm）：同一条料条内，模具与模具之间</label><input id="gap" type="number" value="1" min="0" step="0.1">
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">这是料条内部相邻模具之间的间隙（至少 1mm）；料条与料条之间的间隙用上面的 A料安全边。基准示例用 1mm。</div>
+      </div>
 
       <div class="grp"><span class="gi">4</span>单片与模具尺寸</div>
       <div class="fld"><label>单片尺寸（宽 × 高，mm）</label>
@@ -306,98 +308,80 @@
   </div>
 
   <footer>
-    <span class="badge">算法：条带混排 + 二块分割，取最优</span>
-    <span class="badge">每片四周都有工艺边（外圈上/下/左/右 + 片间中横/中竖共用）· 大料不扣边</span><br>
-    利用率 = 成品单片净面积之和 ÷ 大料面积（所有工艺边均为损耗不计入）。仅供报价与开料估算，实际以厂内模具与设备参数为准。
+    <span class="badge">算法：模具串成料条（A料/B料）+ 二块分割，取最优</span>
+    <span class="badge">条内=板间间隙，条间/到料边=A料安全边（共享一条）· 大料不扣边</span><br>
+    利用率 = 成品单片净面积之和 ÷ 大料面积（工艺边、板间间隙、安全边均为损耗）。仅供报价与开料估算，实际以厂内模具与设备参数为准。
   </footer>
 </div>
 
 <script>
-/* ============ 核心求解器 ============ */
-// 在 W×H 可用区内放置 w×h 单元（可旋转90°），单元间隙 gap，返回最多数量与布局块
-// 块 block: {x,y,cols,rows,cellW,cellH}  cellW/cellH 已含朝向（横放 w,h；竖放 h,w）
-function solve(W,H,w,h,gap){
-  if(w<=0||h<=0||W<=0||H<=0) return {total:0,blocks:[],method:'-'};
-  const pw=w+gap, ph=h+gap;                 // 横放单元占位的宽、高
-  const nH=Math.floor((W+gap)/pw);           // 横放：每行个数（单元宽=w）
-  const nV=Math.floor((W+gap)/ph);           // 竖放：每行个数（单元宽=h，占位宽=ph）
-  let best={total:-1,blocks:[],method:'-'};
-
-  // ---- 方法1：条带混排（横带 + 竖带）----
-  // 靠左上排布：单元紧贴大料左上角，余料集中到右侧与底边，便于整块再利用
-  for(let a=0;a*ph<=H+gap;a++){
-    for(let b=0;a*ph+b*pw<=H+gap;b++){
-      const total=a*nH+b*nV;
-      if(total<=best.total) continue;
-      const blocks=[];
-      const bhH=a>0?a*h+(a-1)*gap:0;   // 横放带合并成块的高度
-      const bhV=b>0?b*w+(b-1)*gap:0;   // 竖放带合并成块的高度
-      let y=0;
-      if(a>0){ blocks.push({x:0,y:y,cols:nH,rows:a,cellW:w,cellH:h}); y+=bhH+gap; }
-      if(b>0){ blocks.push({x:0,y:y,cols:nV,rows:b,cellW:h,cellH:w}); }
-      best={total,blocks,method:'混排'};
+/* ============ 核心求解器（料条模型）============
+   料条 = 同一朝向的模具沿大料某方向串成的一条长条（即厂里说的 A料 / B料）。
+   · 条内：相邻模具间隙 = 板间间隙 gi（用户填，≥1mm）
+   · 条间 / 料条到大料边：安全边 sf（用户填，默认3mm，相邻料条共享一条，不叠加成6mm）
+   · 大料本身不扣边，利用率分母仍按整张大料（保持与工程部口径一致）。
+   · sf=0 时条间退化为 gi，等同旧算法（工程部基准：gap=1 → 252片）。
+   块 block: {x,y,cols,rows,cellW,cellH,gx,gy}  gx/gy=该块列/行方向的实际间隙，供绘图用。
+*/
+function solve(W,H,w,h,gapIn,safe,mode){
+  const empty={total:0,blocks:[],method:'-',pureV:0,pureH:0,gapIn:Math.max(0,gapIn),gapBetween:Math.max(0,safe),stripDir:'V'};
+  if(w<=0||h<=0||W<=0||H<=0) return empty;
+  const gi=Math.max(0,gapIn), sf=Math.max(0,safe);
+  const gb=sf>0?sf:gi;                       // 条间间隙：有安全边用安全边，否则退化为板间间隙
+  const AW=W-2*sf, AH=H-2*sf;                // 四周留安全边后的可用区
+  if(AW<=0||AH<=0) return empty;
+  const allowH=(mode==='mix'||mode==='one'||mode==='h');   // 允许横放模具料条
+  const allowV=(mode==='mix'||mode==='one'||mode==='v');   // 允许竖放模具料条
+  const single=(mode==='one'||mode==='h'||mode==='v');     // 是否只用单一朝向
+  // 在 ax×ay 内从 (x0,y0) 排 cw×ch 模具：列间隙 gx、行间隙 gy
+  const pack=(ax,ay,cw,ch,gx,gy,x0,y0)=>{
+    const cols=Math.max(0,Math.floor((ax+gx+1e-9)/(cw+gx)));
+    const rows=Math.max(0,Math.floor((ay+gy+1e-9)/(ch+gy)));
+    const blocks=(cols>0&&rows>0)?[{x:x0,y:y0,cols,rows,cellW:cw,cellH:ch,gx,gy}]:[];
+    return {cols,rows,total:cols*rows,blocks};
+  };
+  // 料条方向：'V'=条沿大料高串(条间在X即列方向)，'H'=条沿大料宽串(条间在Y即行方向)
+  const evalDir=(dir)=>{
+    const gx=dir==='V'?gb:gi, gy=dir==='V'?gi:gb;
+    let best={total:-1,blocks:[],method:'-'};
+    const put=(t,bl,m)=>{if(t>best.total)best={total:t,blocks:bl,method:m};};
+    // 整张只用一种朝向
+    if(allowH){const p=pack(AW,AH,w,h,gx,gy,sf,sf);put(p.total,p.blocks,'条·横放');}
+    if(allowV){const p=pack(AW,AH,h,w,gx,gy,sf,sf);put(p.total,p.blocks,'条·竖放');}
+    if(!single){
+      // 二块分割：沿X切（左横条区 + 右竖条区，中间共享一条安全边）
+      for(let x=0;x<=AW;x++){
+        let t=0;const bl=[];
+        if(allowH){const p=pack(x,AH,w,h,gx,gy,sf,sf);t+=p.total;bl.push(...p.blocks);}
+        if(allowV){const p=pack(AW-x-gb,AH,h,w,gx,gy,sf+x+gb,sf);t+=p.total;bl.push(...p.blocks);}
+        put(t,bl,'混排·'+(dir==='V'?'竖料条':'横料条'));
+      }
+      // 二块分割：沿Y切（上横条区 + 下竖条区）
+      for(let y=0;y<=AH;y++){
+        let t=0;const bl=[];
+        if(allowH){const p=pack(AW,y,w,h,gx,gy,sf,sf);t+=p.total;bl.push(...p.blocks);}
+        if(allowV){const p=pack(AW,AH-y-gb,h,w,gx,gy,sf,sf+y+gb);t+=p.total;bl.push(...p.blocks);}
+        put(t,bl,'混排·'+(dir==='V'?'竖料条':'横料条'));
+      }
     }
-  }
-
-  // ---- 方法2：二块分割（沿X / 沿Y）---- 同样靠左上，两块紧挨
-  // 沿X切：左横块 + 右竖块
-  for(let x=0;x<=W;x++){
-    const cl=Math.floor((x+gap)/pw), rl=Math.floor((H+gap)/ph);   // 左：横放
-    const cr=Math.floor((W-x+gap)/ph), rr=Math.floor((H+gap)/pw); // 右：竖放
-    const total=cl*rl+cr*rr;
-    if(total>best.total){
-      const blocks=[]; let usedX=0;
-      if(cl>0&&rl>0){const bw=cl*w+(cl-1)*gap;
-        blocks.push({x:0,y:0,cols:cl,rows:rl,cellW:w,cellH:h}); usedX=bw+gap;}
-      if(cr>0&&rr>0){
-        blocks.push({x:usedX,y:0,cols:cr,rows:rr,cellW:h,cellH:w});}
-      best={total,blocks,method:'二块'};
-    }
-  }
-  // 沿Y切：上横块 + 下竖块
-  for(let y=0;y<=H;y++){
-    const ct=Math.floor((y+gap)/ph), colT=Math.floor((W+gap)/pw);   // 上：横放
-    const cb=Math.floor((H-y+gap)/pw), colB=Math.floor((W+gap)/ph); // 下：竖放
-    const total=ct*colT+cb*colB;
-    if(total>best.total){
-      const blocks=[]; let usedY=0;
-      if(ct>0&&colT>0){const bh=ct*h+(ct-1)*gap;
-        blocks.push({x:0,y:0,cols:colT,rows:ct,cellW:w,cellH:h}); usedY=bh+gap;}
-      if(cb>0&&colB>0){
-        blocks.push({x:0,y:usedY,cols:colB,rows:cb,cellW:h,cellH:w});}
-      best={total,blocks,method:'二块'};
-    }
-  }
-  best.pureV=Math.floor((W+gap)/ph)*Math.floor((H+gap)/pw); // 全竖放
-  best.pureH=nH*Math.floor((H+gap)/ph);                     // 全横放
+    return best;
+  };
+  const v=evalDir('V'), hz=evalDir('H');
+  let best=v.total>=hz.total?v:hz;
+  if(best.total<=0) return empty;
+  const dir=best.method.indexOf('横料条')>=0?'H':'V';
+  const bgx=dir==='V'?gb:gi, bgy=dir==='V'?gi:gb;
+  best.pureH=pack(AW,AH,w,h,bgx,bgy,0,0).total;   // 全横放（单朝向）
+  best.pureV=pack(AW,AH,h,w,bgx,bgy,0,0).total;   // 全竖放（单朝向）
+  best.gapIn=gi; best.gapBetween=gb; best.stripDir=dir;
   return best;
 }
 
-// 单一朝向排布：不旋转混用，整张只用一种模具外形
-function solveSingle(W,H,w,h,gap,orient){
-  if(W<=0||H<=0||w<=0||h<=0) return {total:0,blocks:[],method:'-',pureV:0,pureH:0};
-  const make=(cw,ch,label)=>{
-    const pw=cw+gap,ph=ch+gap;
-    const cols=Math.floor((W+gap)/pw), rows=Math.floor((H+gap)/ph);
-    const total=cols*rows;
-    const blocks=total>0?[{x:0,y:0,cols,rows,cellW:cw,cellH:ch}]:[];   // 靠左上，余料集中右侧与底边
-    return {total,blocks,method:label};
-  };
-  const horiz=make(w,h,'纯横放');   // 模具横放：宽w 高h
-  const vert=make(h,w,'纯竖放');    // 模具竖放：宽h 高w
-  let chosen;
-  if(orient==='h') chosen=horiz;
-  else if(orient==='v') chosen=vert;
-  else chosen = horiz.total>=vert.total ? horiz : vert;   // one: 择优
-  chosen.pureV=vert.total; chosen.pureH=horiz.total;
-  return chosen;
-}
-
-// 统一排布入口：按"排布方式"选择混排 / 单一朝向
+// 统一排布入口：从界面读安全边与排布方式，调用料条模型
 function layout(W,H,w,h,gap){
   const mode=$('layoutMode')?$('layoutMode').value:'mix';
-  if(mode==='mix') return solve(W,H,w,h,gap);
-  return solveSingle(W,H,w,h,gap,mode);
+  const safe=$('safeMargin')?Math.max(0,num('safeMargin')):0;
+  return solve(W,H,w,h,gap,safe,mode);
 }
 
 /* ============ 状态与交互 ============ */
@@ -448,7 +432,6 @@ function recommendMold(){
   const pw=num('pcW'),ph=num('pcH');
   if(pw<=0||ph<=0) return null;
   const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
-  const safe=Math.max(0,num('safeMargin'));
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');
   const cands=[];
@@ -462,7 +445,7 @@ function recommendMold(){
       // 含边外框 = 成品区 + 外圈边 + 片间中边
       const ow=mw+eL+eR+(col-1)*eMV, oh=mh+eT+eB+(row-1)*eMH;
       if(!((ow<=300+1e-9&&oh<=400+1e-9)||(ow<=400+1e-9&&oh<=300+1e-9))) continue;
-      const r=layout(Math.max(1,sw-2*safe),Math.max(1,sh-2*safe),ow,oh,gap);
+      const r=layout(sw,sh,ow,oh,gap);   // 料条模型：安全边在 solve 内部按料条处理
       if(r.total<=0) continue;
       const util=r.total*mw*mh/(sw*sh)*100;   // 利用率按成品区净面积算
       cands.push({col,row,mw,mh,ow,oh,pcs:col*row,total:r.total,allPcs:r.total*col*row,util});
@@ -504,14 +487,13 @@ function applyRecommend(){
 function autoPickBest(){
   const {unitW,unitH,unitPcs}=getUnit();
   const gap=num('gap');
-  const safe=Math.max(0,num('safeMargin'));   // 四周印次安全距离
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');
   const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
   const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
   const cellW=unitW+eL+eR+(col-1)*eMV, cellH=unitH+eT+eB+(row-1)*eMH;   // 含片间工艺边外框
   const rows=SHEETS.map(([sw,sh])=>{
-    const r=layout(Math.max(1,sw-2*safe),Math.max(1,sh-2*safe),cellW,cellH,gap);   // 四周扣安全距离后排含边外框
+    const r=layout(sw,sh,cellW,cellH,gap);   // 料条模型：安全边在 solve 内部按料条处理，大料用整张
     return {sw,sh,util:r.total*unitW*unitH/(sw*sh)*100,total:r.total,pcs:r.total*unitPcs};
   });
   rows.sort((a,b)=>b.util-a.util || b.pcs-a.pcs);
@@ -551,13 +533,13 @@ function reset(){
   $('safeMargin').value=3;
   $('edgeTop').value=4;$('edgeBottom').value=4;$('edgeLeft').value=4;$('edgeRight').value=4;
   $('edgeMidH').value=4;$('edgeMidV').value=4;
-  $('gap').value=0;
+  $('gap').value=1;
   $('pcW').value=61.15;$('pcH').value=61.15;$('mcCol').value=3;$('mcRow').value=4;
   setMode('mc');
 }
 function calc(){
   const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
-  const safe=Math.max(0,num('safeMargin'));   // 印次安全距离：大料四周各预留
+  const safe=Math.max(0,num('safeMargin'));   // A料安全边：料条四周预留，不扣大料
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');   // 中横边(行与行之间)、中竖边(列与列之间)
   const pw=num('pcW'),ph=num('pcH');
@@ -565,16 +547,16 @@ function calc(){
   const unitW=gu.unitW,unitH=gu.unitH,unitPcs=gu.unitPcs;
   const col=MODE==='mc'?Math.max(1,Math.round(num('mcCol'))):1;
   const row=MODE==='mc'?Math.max(1,Math.round(num('mcRow'))):1;
-  // 印次安全距离：大料四周各留 safe，排布只用扣边后的可用区；利用率分母仍按整张大料（safe 也是损耗）
-  const availW=Math.max(1,sw-2*safe), availH=Math.max(1,sh-2*safe);
+  // 料条模型：大料可用区=整张料（不扣边），安全边只加在料条四周/料条之间；利用率分母仍按整张大料
+  const availW=sw, availH=sh;
   const cellW=unitW+eL+eR+(col-1)*eMV;   // 宽方向：左+右+(列-1)条中竖边
   const cellH=unitH+eT+eB+(row-1)*eMH;   // 高方向：上+下+(行-1)条中横边
-  const r=layout(availW,availH,cellW,cellH,gap);
+  const r=layout(sw,sh,cellW,cellH,gap);
   const totalPcs=r.total*unitPcs;
   const util=(r.total*unitW*unitH/(sw*sh)*100);   // 利用率按成品单片净面积
   RES={sw,sh,safe,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
 
-  const safeInfo=safe>0?`印次安全边四周各 ${safe} mm，可用区 ${availW.toFixed(1)} × ${availH.toFixed(1)} mm；`:'';
+  const safeInfo=safe>0?`A料安全边四周各 ${safe} mm（料条之间共享一条），板间间隙 ${gap} mm；`:`板间间隙 ${gap} mm；`;
   const edgeInfo=`${safeInfo}工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，成品区 ${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm`;
   let hint = MODE==='mc'
     ? `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
@@ -719,6 +701,7 @@ function draw(){
   const {sw,sh,safe,eT,eB,eL,eR,eMH,eMV,availW,availH,r,unitW,unitH,cellW,cellH,pw,ph,col,row}=RES;
   const showGrid=$('showGrid').checked, showNo=$('showNo').checked;
   const showSafe=$('showSafe').checked, showDim=$('showDim').checked;
+  const gi=r.gapIn!==undefined?r.gapIn:RES.gap, gb=r.gapBetween!==undefined?r.gapBetween:safe;
   const pad=78, scale=Math.min((1140-2*pad)/sw,(1340-2*pad)/sh);   // 放大画布，模冲板显示更大
   const LW=sw*scale+2*pad, LH=sh*scale+2*pad;
   const dpr=window.devicePixelRatio||1;
@@ -733,13 +716,13 @@ function draw(){
   ctx.strokeStyle='#1f2d3d';ctx.lineWidth=2;
   ctx.strokeRect(OX,OY,sw*scale,sh*scale);
 
-  // 可用区（扣四周印次安全距离）左上角像素坐标；排布单元都相对可用区定位
-  const UX=OX+safe*scale, UY=OY+safe*scale;
-  // 印次安全距离：淡蓝虚线框 + 顶部标注
+  // 料条模型：块坐标已是相对大料左上角的绝对位置（含安全边），原点用大料左上角
+  const UX=OX, UY=OY;
+  // A料安全边：淡蓝虚线框画出料条区边界（距大料四周 safe）
   if(showSafe && safe>0){
     ctx.save();
     ctx.strokeStyle='#93b4e6';ctx.lineWidth=1.4;ctx.setLineDash([6,4]);
-    ctx.strokeRect(UX,UY,availW*scale,availH*scale);
+    ctx.strokeRect(OX+safe*scale,OY+safe*scale,(sw-2*safe)*scale,(sh-2*safe)*scale);
     ctx.setLineDash([]);
     ctx.restore();
   }
@@ -751,9 +734,10 @@ function draw(){
   r.blocks.forEach((b,bi)=>{
     // 竖放块：块宽≈全局高且≠全局宽
     const rot=Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
+    const bgx=(b.gx!==undefined?b.gx:RES.gap), bgy=(b.gy!==undefined?b.gy:RES.gap);
     for(let rr=0;rr<b.rows;rr++) for(let cc=0;cc<b.cols;cc++){
-      const x0=UX+(b.x+cc*(b.cellW+RES.gap))*scale;
-      const y0=UY+(b.y+rr*(b.cellH+RES.gap))*scale;
+      const x0=UX+(b.x+cc*(b.cellW+bgx))*scale;
+      const y0=UY+(b.y+rr*(b.cellH+bgy))*scale;
       // 逻辑坐标(mm)→屏幕：竖放时顺时针旋转90°
       const toScreen=(lx,ly)=> rot ? [x0+cellH*scale-ly*scale, y0+lx*scale] : [x0+lx*scale, y0+ly*scale];
       const rect=(lx,ly,lw,lh,fill,stroke,lw2)=>{
@@ -846,15 +830,28 @@ function draw(){
         ctx.restore();
       }
     });
-    // 板间间隙标注（灰/橙，仅 gap>0 时，在相邻两块之间标一次）
-    if(showDim && RES.gap>0 && r.blocks.length>=2){
-      const b=r.blocks[0], nb=r.blocks[1];
-      // 取第一块右上到相邻块的水平间距（若相邻块在同排右侧）
-      if(Math.abs(b.y-nb.y)<1e-6 && nb.x>b.x){
-        const gx=UX+(b.x+b.cellW)*scale + RES.gap*scale/2;
-        const gy=UY+b.y*scale + Math.min(cellH*scale,30);
-        ctx.fillStyle='#b9791b';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText('间隙'+RES.gap,gx,gy);
+    // 间隙标注：条内=板间间隙(gi)，条间=安全边(gb)，各标一次（showDim 控制）
+    if(showDim && r.blocks.length){
+      const b0=r.blocks[0];
+      const bgx0=(b0.gx!==undefined?b0.gx:RES.gap), bgy0=(b0.gy!==undefined?b0.gy:RES.gap);
+      const bw=b0.cols*b0.cellW+(b0.cols-1)*bgx0;   // 第一块逻辑宽
+      const bh=b0.rows*b0.cellH+(b0.rows-1)*bgy0;   // 第一块逻辑高
+      ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      // (1) 条内板间间隙：第一块内部相邻两模具之间
+      if(b0.cols>1 && bgx0>0){
+        ctx.fillStyle='#b9791b';ctx.fillText('间隙'+bgx0,UX+(b0.x+b0.cellW+bgx0/2)*scale,UY+b0.y*scale+11);
+      }else if(b0.rows>1 && bgy0>0){
+        ctx.fillStyle='#b9791b';ctx.fillText('间隙'+bgy0,UX+(b0.x+bw/2)*scale,UY+(b0.y+b0.cellH+bgy0/2)*scale);
+      }
+      // (2) 条间安全边：第一块与相邻料条之间（右邻或下邻）
+      if(gb>0 && r.blocks.length>=2){
+        const nb=r.blocks.find(b=>b!==b0 && Math.abs(b.y-b0.y)<1e-6 && b.x>b0.x);
+        if(nb){
+          ctx.fillStyle='#3b6fc4';ctx.fillText('安全边'+gb,UX+(b0.x+bw+gb/2)*scale,UY+b0.y*scale+Math.min(bh*scale,26));
+        }else{
+          const nb2=r.blocks.find(b=>b!==b0 && Math.abs(b.x-b0.x)<1e-6 && b.y>b0.y);
+          if(nb2){ctx.fillStyle='#3b6fc4';ctx.fillText('安全边'+gb,UX+(b0.x+bw/2)*scale,UY+(b0.y+bh+gb/2)*scale);}
+        }
       }
     }
   }
@@ -879,7 +876,7 @@ function draw(){
     ctx.save();ctx.strokeStyle='#93b4e6';ctx.lineWidth=1.4;ctx.setLineDash([5,3]);
     ctx.strokeRect(OX,ly-9,16,12);ctx.setLineDash([]);
     ctx.fillStyle='#3b6fc4';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-    ctx.fillText(`淡蓝虚线=印次安全边：四周各 ${safe} mm（丝印网版盲区，模具不顶大料边）`,OX+22,ly-3);ctx.restore();
+    ctx.fillText(`淡蓝虚线=A料安全边：每条料条四周各 ${safe} mm，料条间共享一条（丝印/模冲定位留空）`,OX+22,ly-3);ctx.restore();
   }
   // 工艺边图例（每片四周都有，片间共用中边）
   if(hasEdge){
@@ -891,8 +888,8 @@ function draw(){
   }
   // 顶部信息
   ctx.fillStyle='#1f2d3d';ctx.font='bold 17px sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
-  const safeTxt=safe>0?`  |  四周留安全边 ${safe}mm`:'';
-  ctx.fillText(`拼版：${r.total} 个单元 = ${RES.totalPcs} 片  |  利用率 ${RES.util.toFixed(2)}%  |  ${r.method}${safeTxt}（靠安全边内排布·余料集中右/下）`,OX,14);
+  const safeTxt=safe>0?`  |  A料安全边 ${safe}mm`:'';
+  ctx.fillText(`拼版：${r.total} 个单元 = ${RES.totalPcs} 片  |  利用率 ${RES.util.toFixed(2)}%  |  ${r.method}${safeTxt}（料条沿大料边排·余料集中右/下）`,OX,14);
 }
 function exportPNG(){
   if(!RES) return;
