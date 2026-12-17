@@ -804,6 +804,26 @@ function draw(){
         fillBand(x,y,x2-x,Math.max(y2-y,1),color);
       }
     }
+    // —— 每个料条四周的蓝色安全边带 ——
+    // 横料条(rot=false)：每一行是一整条；竖料条(rot=true)：每一列是一整条。
+    // 条内模具间=板间间隙(橙，上面已画)；条四周(上下左右，含料条之间与料条到大料边)=安全边(蓝)。
+    // 这样蓝色区(B料横条)上下左右都有蓝边，绿色区每条竖料条的上下端面也补上蓝边。
+    if(showSafe && gb>0){
+      const strips=[];
+      if(rot){ for(let cc=0;cc<b.cols;cc++){ const ids=[]; for(let rr=0;rr<b.rows;rr++) ids.push(rr*b.cols+cc); strips.push(ids); } }
+      else   { for(let rr=0;rr<b.rows;rr++){ const ids=[]; for(let cc=0;cc<b.cols;cc++) ids.push(rr*b.cols+cc); strips.push(ids); } }
+      const t=Math.max(gb*scale,5);
+      ctx.fillStyle=C_SAFE_F;
+      strips.forEach(ids=>{
+        let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;
+        ids.forEach(i=>{const m=moldRects[i]; if(!m)return; x1=Math.min(x1,m[0]);y1=Math.min(y1,m[1]);x2=Math.max(x2,m[0]+m[2]);y2=Math.max(y2,m[1]+m[3]);});
+        if(!isFinite(x1))return;
+        ctx.fillRect(x1,y1-t,x2-x1,t);   // 上
+        ctx.fillRect(x1,y2,x2-x1,t);     // 下
+        ctx.fillRect(x1-t,y1,t,y2-y1);   // 左
+        ctx.fillRect(x2,y1,t,y2-y1);     // 右
+      });
+    }
   });
 
   // 模冲板尺寸标注：混排/二块分割时每一块都标（横放、竖放各自标出），单一朝向只标一块避免拥挤
