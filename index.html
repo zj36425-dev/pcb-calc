@@ -341,39 +341,36 @@ function solve(W,H,w,h,gapIn,safe,mode){
     const blocks=(cols>0&&rows>0)?[{x:x0,y:y0,cols,rows,cellW:cw,cellH:ch,gx,gy}]:[];
     return {cols,rows,total:cols*rows,blocks};
   };
-  // 料条方向：'V'=条沿大料高串(条间在X即列方向)，'H'=条沿大料宽串(条间在Y即行方向)
-  const evalDir=(dir)=>{
-    const gx=dir==='V'?gb:gi, gy=dir==='V'?gi:gb;
-    let best={total:-1,blocks:[],method:'-'};
-    const put=(t,bl,m)=>{if(t>best.total)best={total:t,blocks:bl,method:m};};
-    // 整张只用一种朝向
-    if(allowH){const p=pack(AW,AH,w,h,gx,gy,sf,sf);put(p.total,p.blocks,'条·横放');}
-    if(allowV){const p=pack(AW,AH,h,w,gx,gy,sf,sf);put(p.total,p.blocks,'条·竖放');}
-    if(!single){
-      // 二块分割：沿X切（左横条区 + 右竖条区，中间共享一条安全边）
-      for(let x=0;x<=AW;x++){
-        let t=0;const bl=[];
-        if(allowH){const p=pack(x,AH,w,h,gx,gy,sf,sf);t+=p.total;bl.push(...p.blocks);}
-        if(allowV){const p=pack(AW-x-gb,AH,h,w,gx,gy,sf+x+gb,sf);t+=p.total;bl.push(...p.blocks);}
-        put(t,bl,'混排·'+(dir==='V'?'竖料条':'横料条'));
-      }
-      // 二块分割：沿Y切（上横条区 + 下竖条区）
-      for(let y=0;y<=AH;y++){
-        let t=0;const bl=[];
-        if(allowH){const p=pack(AW,y,w,h,gx,gy,sf,sf);t+=p.total;bl.push(...p.blocks);}
-        if(allowV){const p=pack(AW,AH-y-gb,h,w,gx,gy,sf,sf+y+gb);t+=p.total;bl.push(...p.blocks);}
-        put(t,bl,'混排·'+(dir==='V'?'竖料条':'横料条'));
-      }
+  // 料条 = 同一朝向模具串成的一条长条（A料/B料）。间隙必须跟料条朝向绑定：
+  //   横料条(模具 w×h 沿大料宽X串)：条内=列间=板间间隙gi；条间/四周=行间=安全边gb
+  //   竖料条(模具 h×w 沿大料高Y串)：条内=行间=板间间隙gi；条间/四周=列间=安全边gb
+  const Hpack=(ax,ay,x0,y0)=>pack(ax,ay,w,h,gi,gb,x0,y0);   // 横料条：列间板间、行间安全
+  const Vpack=(ax,ay,x0,y0)=>pack(ax,ay,h,w,gb,gi,x0,y0);   // 竖料条：列间安全、行间板间
+  let best={total:-1,blocks:[],method:'-'};
+  const put=(t,bl,m)=>{if(t>best.total)best={total:t,blocks:bl,method:m};};
+  // 整张单一朝向
+  if(allowH){const p=Hpack(AW,AH,sf,sf);put(p.total,p.blocks,'条·横放');}
+  if(allowV){const p=Vpack(AW,AH,sf,sf);put(p.total,p.blocks,'条·竖放');}
+  if(!single){
+    // 二块分割：沿X切（左横料条 + 右竖料条，中间共享一条安全边）
+    for(let x=0;x<=AW;x++){
+      let t=0;const bl=[];
+      if(allowH){const p=Hpack(x,AH,sf,sf);t+=p.total;bl.push(...p.blocks);}
+      if(allowV){const p=Vpack(AW-x-gb,AH,sf+x+gb,sf);t+=p.total;bl.push(...p.blocks);}
+      put(t,bl,'混排·横左竖右');
     }
-    return best;
-  };
-  const v=evalDir('V'), hz=evalDir('H');
-  let best=v.total>=hz.total?v:hz;
+    // 二块分割：沿Y切（上横料条 + 下竖料条）
+    for(let y=0;y<=AH;y++){
+      let t=0;const bl=[];
+      if(allowH){const p=Hpack(AW,y,sf,sf);t+=p.total;bl.push(...p.blocks);}
+      if(allowV){const p=Vpack(AW,AH-y-gb,sf,sf+y+gb);t+=p.total;bl.push(...p.blocks);}
+      put(t,bl,'混排·横上竖下');
+    }
+  }
   if(best.total<=0) return empty;
-  const dir=best.method.indexOf('横料条')>=0?'H':'V';
-  const bgx=dir==='V'?gb:gi, bgy=dir==='V'?gi:gb;
-  best.pureH=pack(AW,AH,w,h,bgx,bgy,0,0).total;   // 全横放（单朝向）
-  best.pureV=pack(AW,AH,h,w,bgx,bgy,0,0).total;   // 全竖放（单朝向）
+  best.pureH=Hpack(AW,AH,0,0).total;   // 全横放（单朝向）
+  best.pureV=Vpack(AW,AH,0,0).total;   // 全竖放（单朝向）
+  const dir=best.method.indexOf('混排')>=0?'MIX':(best.method.indexOf('横')>=0?'H':'V');
   best.gapIn=gi; best.gapBetween=gb; best.stripDir=dir;
   return best;
 }
@@ -708,8 +705,6 @@ function draw(){
   const C_GAP='#ea580c', C_GAP_F='#fb923c';
   const MIN_BAND=5;   // 色带最小可见宽度(px)，避免1~3mm间隙被描边淹没
   const gi=r.gapIn!==undefined?r.gapIn:RES.gap, gb=r.gapBetween!==undefined?r.gapBetween:safe;
-  // 判断某个块内间隙属于"安全边"还是"板间间隙"（sf=0 时两者相等，统一按板间间隙）
-  const isSafeGap=(v)=> safe>0 && Math.abs(v-gb)<1e-6 && Math.abs(gb-gi)>1e-6;
   // 带白底的清晰标注
   const tag=(txt,x,y,color,angle)=>{
     ctx.save();ctx.translate(x,y);if(angle)ctx.rotate(angle);
@@ -718,6 +713,7 @@ function draw(){
     ctx.fillStyle='rgba(255,255,255,.94)';ctx.beginPath();ctx.roundRect(-w/2,-8,w,16,4);ctx.fill();
     ctx.fillStyle=color;ctx.fillText(txt,0,0);ctx.restore();
   };
+  const fmtGap=(v)=>Number.isInteger(v)?String(v):v.toFixed(1);
   const pad=104, scale=Math.min((1140-2*pad)/sw,(1340-2*pad)/sh);   // 放大画布，模冲板显示更大（底部留图例空间）
   const LW=sw*scale+2*pad, LH=sh*scale+2*pad;
   const dpr=window.devicePixelRatio||1;
@@ -733,22 +729,8 @@ function draw(){
   ctx.strokeRect(OX,OY,sw*scale,sh*scale);
 
   // 料条模型：块坐标已是相对大料左上角的绝对位置（含安全边），原点用大料左上角
+  // 注意：安全边只画在料条（A料/B料）四周与料条之间，不在大料四周扣边
   const UX=OX, UY=OY;
-  // A料安全边（蓝色）：把大料四周 safe 宽的边带填充出来，并画出可用区边界
-  if(showSafe && safe>0){
-    const t=safe*scale;
-    ctx.save();
-    ctx.fillStyle=C_SAFE_F;
-    // 四条边带（上/下/左/右）
-    ctx.fillRect(OX,OY,sw*scale,t);
-    ctx.fillRect(OX,OY+(sh-safe)*scale,sw*scale,t);
-    ctx.fillRect(OX,OY+t,t,(sh-2*safe)*scale);
-    ctx.fillRect(OX+(sw-safe)*scale,OY+t,t,(sh-2*safe)*scale);
-    // 可用区蓝色虚线边界
-    ctx.strokeStyle=C_SAFE;ctx.lineWidth=1.6;ctx.setLineDash([7,4]);
-    ctx.strokeRect(OX+t,OY+t,(sw-2*safe)*scale,(sh-2*safe)*scale);
-    ctx.setLineDash([]);ctx.restore();
-  }
 
   // 块与单元：外框含全部工艺边；内部 col×row 个成品单片，片间共用一条中边
   const palette=['#dbeafe','#dcfce7','#fef3c7','#fae8ff','#ffe4e6','#e0f2fe'];
@@ -758,6 +740,7 @@ function draw(){
     // 竖放块：块宽≈全局高且≠全局宽
     const rot=Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
     const bgx=(b.gx!==undefined?b.gx:RES.gap), bgy=(b.gy!==undefined?b.gy:RES.gap);
+    const moldRects=[];   // 记录每个模具在屏幕上的包围盒 [x,y,w,h]
     for(let rr=0;rr<b.rows;rr++) for(let cc=0;cc<b.cols;cc++){
       const x0=UX+(b.x+cc*(b.cellW+bgx))*scale;
       const y0=UY+(b.y+rr*(b.cellH+bgy))*scale;
@@ -770,8 +753,9 @@ function draw(){
         if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw2||1;ctx.strokeRect(rx,ry,rw,rh);}
         return [rx,ry,rw,rh];
       };
-      // 整块外框（工艺边灰底）
-      rect(0,0,cellW,cellH, hasEdge?'#e8edf3':'#fff', '#1f3a5f',1.3);
+      // 整块外框（工艺边灰底）—— 记录它的屏幕矩形用于色带对齐
+      const moldBox=rect(0,0,cellW,cellH, hasEdge?'#e8edf3':'#fff', '#1f3a5f',1.3);
+      moldRects[rr*b.cols+cc]=moldBox;
       // 成品单片：每片四周都有边，片间中边由相邻片共用
       const pieceColor=palette[bi%palette.length];
       if(showGrid){
@@ -792,33 +776,40 @@ function draw(){
         ctx.fillText(String(idx),cx,cy);
       }
     }
-    // —— 模具画好后再叠加间隙色带（蓝=安全边 / 橙=板间间隙），确保窄缝也能看见 ——
-    const bx0=UX+b.x*scale, by0=UY+b.y*scale;
-    const bToScr=(lx,ly)=> rot ? [bx0+cellH*scale-ly*scale, by0+lx*scale] : [bx0+lx*scale, by0+ly*scale];
-    const fillLogical=(lx,ly,lw,lh,color)=>{
-      const [ax,ay]=bToScr(lx,ly), [bx2,by2]=bToScr(lx+lw,ly+lh);
-      let x=Math.min(ax,bx2), y=Math.min(ay,by2), w=Math.abs(bx2-ax), h=Math.abs(by2-ay);
-      if(w>0 && w<MIN_BAND){x-=(MIN_BAND-w)/2;w=MIN_BAND;}
-      if(h>0 && h<MIN_BAND){y-=(MIN_BAND-h)/2;h=MIN_BAND;}
-      ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
+    // —— 用模具实际屏幕包围盒画间隙色带，横竖都不会错位 ——
+    // 颜色跟料条朝向绑定：
+    //   横料条(rot=false)：列间(左右相邻)=条内模具间隙=板间(橙)；行间(上下)=条间=安全边(蓝)
+    //   竖料条(rot=true) ：列间=条间=安全边(蓝)；行间(上下相邻)=条内模具间隙=板间(橙)
+    const colIsSafe=rot;
+    const fillBand=(x,y,w,h,color)=>{
+      ctx.fillStyle=color;ctx.fillRect(x,y,Math.max(w,1),Math.max(h,1));
     };
-    const blkW=b.cols*b.cellW+(b.cols-1)*bgx, blkH=b.rows*b.cellH+(b.rows-1)*bgy;
-    if(isSafeGap(bgx) && showSafe && bgx>0){
-      for(let c=1;c<b.cols;c++) fillLogical(c*b.cellW+(c-1)*bgx,0,bgx,blkH,C_SAFE_F);
-    }else if(!isSafeGap(bgx) && showGap && bgx>0){
-      for(let c=1;c<b.cols;c++) fillLogical(c*b.cellW+(c-1)*bgx,0,bgx,blkH,C_GAP_F);
+    // 列间缝：相邻列 cc-1、cc（同一行 rr），屏幕左右关系
+    if(b.cols>1){
+      const color=colIsSafe?(showSafe?C_SAFE_F:null):(showGap?C_GAP_F:null);
+      if(color) for(let rr=0;rr<b.rows;rr++) for(let cc=1;cc<b.cols;cc++){
+        const L=moldRects[rr*b.cols+cc-1], R=moldRects[rr*b.cols+cc];
+        const x=L[0]+L[2], x2=R[0];
+        const y=Math.min(L[1],R[1]), y2=Math.max(L[1]+L[3],R[1]+R[3]);
+        fillBand(x,y,Math.max(x2-x,1),y2-y,color);
+      }
     }
-    if(isSafeGap(bgy) && showSafe && bgy>0){
-      for(let rr2=1;rr2<b.rows;rr2++) fillLogical(0,rr2*b.cellH+(rr2-1)*bgy,blkW,bgy,C_SAFE_F);
-    }else if(!isSafeGap(bgy) && showGap && bgy>0){
-      for(let rr2=1;rr2<b.rows;rr2++) fillLogical(0,rr2*b.cellH+(rr2-1)*bgy,blkW,bgy,C_GAP_F);
+    // 行间缝：相邻行 rr-1、rr（同一列 cc），屏幕上下关系
+    if(b.rows>1){
+      const color=colIsSafe?(showGap?C_GAP_F:null):(showSafe?C_SAFE_F:null);
+      if(color) for(let rr=1;rr<b.rows;rr++) for(let cc=0;cc<b.cols;cc++){
+        const T=moldRects[(rr-1)*b.cols+cc], B2=moldRects[rr*b.cols+cc];
+        const y=T[1]+T[3], y2=B2[1];
+        const x=Math.min(T[0],B2[0]), x2=Math.max(T[0]+T[2],B2[0]+B2[2]);
+        fillBand(x,y,x2-x,Math.max(y2-y,1),color);
+      }
     }
   });
 
   // 模冲板尺寸标注：混排/二块分割时每一块都标（横放、竖放各自标出），单一朝向只标一块避免拥挤
   if(r.blocks.length){
     const isRot=b=>Math.abs(b.cellW-cellH)<1e-6 && Math.abs(b.cellW-cellW)>1e-6;
-    const labelAll=(r.method==='混排'||r.method==='二块') || r.blocks.some(isRot);
+    const labelAll=r.method.indexOf('混排')>=0 || r.method.indexOf('二块')>=0 || r.blocks.some(isRot);
     const targets=labelAll?r.blocks:[r.blocks[0]];
     targets.forEach(b0=>{
       const rot=isRot(b0);
@@ -874,31 +865,33 @@ function draw(){
         ctx.restore();
       }
     });
-    // 间隙标注：板间间隙(橙) 与 安全边(蓝) 各自独立开关、各自颜色
+    // 间隙标注：板间间隙(橙，料条内模具之间) / 安全边(蓝，料条四周与料条之间)，各自独立开关
     if(r.blocks.length){
       const b0=r.blocks[0];
       const bgx0=(b0.gx!==undefined?b0.gx:RES.gap), bgy0=(b0.gy!==undefined?b0.gy:RES.gap);
       const bw=b0.cols*b0.cellW+(b0.cols-1)*bgx0;   // 第一块逻辑宽
       const bh=b0.rows*b0.cellH+(b0.rows-1)*bgy0;   // 第一块逻辑高
       const rot0=Math.abs(b0.cellW-cellH)<1e-6 && Math.abs(b0.cellW-cellW)>1e-6;
-      // (1) 板间间隙（橙色）：第一块内部相邻模具之间，仅当该方向 g 是板间间隙
-      if(showGap){
-        if(!isSafeGap(bgx0) && b0.cols>1 && bgx0>0){
-          const px=UX+(b0.x+b0.cellW+bgx0/2)*scale, py=UY+b0.y*scale+11;
-          tag('板间'+gi.toFixed(gi%1?1:0),px,py,C_GAP);
-        }else if(!isSafeGap(bgy0) && b0.rows>1 && bgy0>0){
-          const px=UX+(b0.x+bw/2)*scale, py=UY+(b0.y+b0.cellH+bgy0/2)*scale;
-          tag('板间'+gi.toFixed(gi%1?1:0),px,py,C_GAP);
+      // (1) 板间间隙（橙色）：料条内相邻模具之间。横料条=列间，竖料条=行间
+      if(showGap && gi>0){
+        if(!rot0 && b0.cols>1 && bgx0>0){
+          tag('板间'+fmtGap(gi),UX+(b0.x+b0.cellW+bgx0/2)*scale,UY+b0.y*scale+11,C_GAP);
+        }else if(rot0 && b0.rows>1 && bgy0>0){
+          tag('板间'+fmtGap(gi),UX+(b0.x+bw/2)*scale,UY+(b0.y+b0.cellH+bgy0/2)*scale,C_GAP);
         }
       }
-      // (2) 安全边（蓝色）：第一块与相邻料条之间（右邻或下邻）
-      if(showSafe && gb>0 && r.blocks.length>=2){
+      // (2) 安全边（蓝色）：料条四周（料条之间，或料条到大料边）
+      if(showSafe && gb>0){
+        // 优先标两块之间的共享缝；单一料条则标它到大料上/左边的安全边
         const nb=r.blocks.find(b=>b!==b0 && Math.abs(b.y-b0.y)<1e-6 && b.x>b0.x);
         if(nb){
-          tag('安全边'+gb,UX+(b0.x+bw+gb/2)*scale,UY+b0.y*scale+Math.min(bh*scale,26),C_SAFE);
+          tag('安全边'+fmtGap(gb),UX+(b0.x+bw+gb/2)*scale,UY+b0.y*scale+Math.min(bh*scale,26),C_SAFE);
         }else{
           const nb2=r.blocks.find(b=>b!==b0 && Math.abs(b.x-b0.x)<1e-6 && b.y>b0.y);
-          if(nb2){tag('安全边'+gb,UX+(b0.x+bw/2)*scale,UY+(b0.y+bh+gb/2)*scale,C_SAFE);}
+          if(nb2){tag('安全边'+fmtGap(gb),UX+(b0.x+bw/2)*scale,UY+(b0.y+bh+gb/2)*scale,C_SAFE);}
+          else if(b0.x>b0.y || true){ // 单一料条：标到大料左边的安全边
+            tag('安全边'+fmtGap(gb),UX+Math.min(b0.x*scale/2,22),UY+(b0.y+bh/2)*scale,C_SAFE);
+          }
         }
       }
     }
@@ -919,15 +912,15 @@ function draw(){
   ctx.save();ctx.translate(OX-34,OY+sh*scale/2);ctx.rotate(-Math.PI/2);
   ctx.textBaseline='middle';ctx.fillText(sh+' mm',0,0);ctx.restore();
   // 图例：安全边(蓝) / 板间间隙(橙) / 工艺边(灰)，各按开关显示
-  let ly=OY+sh*scale+50;
+  let ly=OY+sh*scale+42;
   const swatch=(color,txt)=>{
     ctx.fillStyle=color;ctx.fillRect(OX,ly-9,16,12);
     ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=0.8;ctx.strokeRect(OX,ly-9,16,12);
     ctx.fillStyle='#334155';ctx.font='11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
     ctx.fillText(txt,OX+22,ly-3);ly+=20;
   };
-  if(showSafe && safe>0) swatch(C_SAFE_F,`A料安全边 ${safe} mm：料条四周留，料条之间共享一条（蓝色）`);
-  if(showGap && gi>0) swatch(C_GAP_F,`板间间隙 ${gi} mm：同一料条内相邻模具之间（橙色）`);
+  if(showSafe && safe>0) swatch(C_SAFE_F,`蓝色=A料/B料料条四周安全边 ${safe} mm（料条之间共享一条，料条到大料边也留）`);
+  if(showGap && gi>0) swatch(C_GAP_F,`橙色=板间间隙 ${gi} mm（同一条料条内、相邻模具之间，横料条看竖缝/竖料条看横缝）`);
   if(showSafe && showGap && (safe>0||gi>0)){
     ctx.fillStyle='#64748b';ctx.font='10px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
     ctx.fillText('提示：右上角开关可分别显示/隐藏安全边与板间间隙',OX+22,ly-11);ly+=14;
