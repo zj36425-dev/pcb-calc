@@ -154,10 +154,6 @@
           <input id="sheetH" type="number" value="1200" min="1">
         </div>
       </div>
-      <div class="fld"><label>A料安全边（mm）：每条料条四周留，料条之间共享一条</label>
-        <input id="safeMargin" type="number" value="3" min="0" step="0.1">
-        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具串成的每条料条（A料/B料）四周各留这段距离给丝印/模冲定位；相邻料条之间只留一条（不是各留一份变两倍）。填 0 = 不预留，退回旧算法。</div>
-      </div>
       <div class="grp"><span class="gi">2</span>模冲工艺边（每片四周留边，片间共用）</div>
       <div class="fld"><label>模冲工艺边（mm）：每片四周都要留边，片与片之间共用一条</label>
         <div style="font-size:10.5px;color:#8a97a8;margin:-2px 0 5px">水平边（上 / 中 / 下）</div>
@@ -184,6 +180,10 @@
           <option value="v">仅竖放（一种模具）</option>
         </select>
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">混排会在同一张大料上出现横、竖两种模具外形；单一朝向保证整张只用一种模具。</div>
+      </div>
+      <div class="fld"><label>A料安全边（mm）：每条料条四周留，料条之间共享一条</label>
+        <input id="safeMargin" type="number" value="3" min="0" step="0.1">
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具串成的每条料条（A料/B料）四周各留这段距离给丝印/模冲定位；相邻料条之间只留一条（不是各留一份变两倍）。填 0 = 不预留，退回旧算法。</div>
       </div>
       <div class="fld"><label>板间间隙（mm）：同一条料条内，模具与模具之间</label><input id="gap" type="number" value="1" min="0" step="0.1">
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">这是料条内部相邻模具之间的间隙（至少 1mm）；料条与料条之间的间隙用上面的 A料安全边。基准示例用 1mm。</div>
