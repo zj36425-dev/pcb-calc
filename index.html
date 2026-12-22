@@ -197,8 +197,8 @@
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">混排会在同一张大料上出现横、竖两种模具外形；单一朝向保证整张只用一种模具。</div>
       </div>
       <div class="fld"><label>A料安全边（mm）：每条料条四周留，料条之间共享一条</label>
-        <input id="safeMargin" type="number" value="4" min="0" step="0.1">
-        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">模具串成的每条料条（A料/B料）四周各留这段距离给丝印/模冲定位；相邻料条之间只留一条（不是各留一份变两倍）。填 0 = 不预留，退回旧算法。</div>
+        <input id="safeMargin" type="text" value="1.5-4" style="font-family:monospace">
+        <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">可填单值（如 4）或区间（如 <b>1.5-4</b>）。填区间时程序在区间内自动取排布最优值（安全边越大排得越少，通常取下限 1.5）；固定值请填单值。相邻料条之间只留一条。填 0 = 不预留。</div>
       </div>
       <div class="fld"><label>板间间隙（mm）：同一条料条内，模具与模具之间</label><input id="gap" type="number" value="2" min="0" step="0.1">
         <div style="font-size:10px;color:#98a5b5;margin-top:4px;line-height:1.5">这是料条内部相邻模具之间的间隙（建议≥1mm）；料条与料条之间的间隙用上面的 A料安全边。默认 2mm。</div>
@@ -406,10 +406,29 @@ function solve(W,H,w,h,gapIn,safe,mode){
 }
 
 // 统一排布入口：从界面读安全边与排布方式，调用料条模型
-function layout(W,H,w,h,gap){
+// safeOverride 传入固定安全边（用于推荐模具/自动选料，取区间下限，保持性能与一致）
+function layout(W,H,w,h,gap,safeOverride){
   const mode=$('layoutMode')?$('layoutMode').value:'mix';
-  const safe=$('safeMargin')?Math.max(0,num('safeMargin')):0;
-  return solve(W,H,w,h,gap,safe,mode);
+  const safe=(safeOverride!==undefined)?Math.max(0,safeOverride):safeLow();
+  const r=solve(W,H,w,h,gap,safe,mode);
+  r.safeUsed=safe;
+  return r;
+}
+// 区间择优：在安全边区间内枚举，取排布单元数最多的安全边（并列取较小值），用于主计算
+function layoutBest(W,H,w,h,gap){
+  const mode=$('layoutMode')?$('layoutMode').value:'mix';
+  const [lo,hi]=safeRange();
+  const step=0.05, n=Math.max(0,Math.round((hi-lo)/step));
+  let best=null,bestSf=lo;
+  for(let i=0;i<=n;i++){
+    const sf=+(lo+i*step).toFixed(4);
+    const r=solve(W,H,w,h,gap,sf,mode);
+    if(!best||r.total>best.total){best=r;bestSf=sf;}
+  }
+  if(hi>lo){const rh=solve(W,H,w,h,gap,hi,mode);if(rh.total>(best?best.total:-1)){best=rh;bestSf=hi;}}
+  best=best||solve(W,H,w,h,gap,lo,mode);
+  best.safeUsed=bestSf;
+  return best;
 }
 
 /* ============ 状态与交互 ============ */
@@ -426,6 +445,15 @@ function setMode(m){
   calc();
 }
 function num(id){const v=parseFloat($(id).value);return isFinite(v)?v:0;}
+// 解析安全边输入：单值 -> [v,v]；区间 "1.5-4" / "1.5~4" / "1.5至4" -> [1.5,4]
+function safeRange(){
+  const raw=(($('safeMargin')&&$('safeMargin').value)||'').trim();
+  const m=raw.match(/^([0-9.]+)\s*[-~—至]\s*([0-9.]+)$/);
+  if(m){let a=parseFloat(m[1]),b=parseFloat(m[2]);if(!isFinite(a)||!isFinite(b))return [0,0];if(a>b){const t=a;a=b;b=t;}return [Math.max(0,a),Math.max(0,b)];}
+  const v=parseFloat(raw);
+  return [isFinite(v)?Math.max(0,v):0, isFinite(v)?Math.max(0,v):0];
+}
+function safeLow(){return safeRange()[0];}
 
 /* ============ 板材价格库（localStorage 持久化） ============ */
 const MAT_KEY='pcbBoardPriceLib';
@@ -640,7 +668,7 @@ function reset(){
   $('rankCard').style.display='none';
   window._autoPicked=null;
   $('sheetW').value=1000;$('sheetH').value=1200;
-  $('safeMargin').value=4;
+  $('safeMargin').value='1.5-4';
   $('edgeTop').value=0;$('edgeBottom').value=0;$('edgeLeft').value=0;$('edgeRight').value=0;
   $('edgeMidH').value=0;$('edgeMidV').value=0;
   $('gap').value=2;
@@ -649,7 +677,6 @@ function reset(){
 }
 function calc(){
   const sw=num('sheetW'),sh=num('sheetH'),gap=num('gap');
-  const safe=Math.max(0,num('safeMargin'));   // A料安全边：料条四周预留，不扣大料
   const eT=num('edgeTop'),eB=num('edgeBottom'),eL=num('edgeLeft'),eR=num('edgeRight');
   const eMH=num('edgeMidH'),eMV=num('edgeMidV');   // 中横边(行与行之间)、中竖边(列与列之间)
   const pw=num('pcW'),ph=num('pcH');
@@ -661,12 +688,15 @@ function calc(){
   const availW=sw, availH=sh;
   const cellW=unitW+eL+eR+(col-1)*eMV;   // 宽方向：左+右+(列-1)条中竖边
   const cellH=unitH+eT+eB+(row-1)*eMH;   // 高方向：上+下+(行-1)条中横边
-  const r=layout(sw,sh,cellW,cellH,gap);
+  const r=layoutBest(sw,sh,cellW,cellH,gap);
+  const safe=(r.safeUsed!==undefined)?r.safeUsed:0;   // 区间内自动择优后的实际安全边
   const totalPcs=r.total*unitPcs;
   const util=(r.total*unitW*unitH/(sw*sh)*100);   // 利用率按成品单片净面积
   RES={sw,sh,safe,eT,eB,eL,eR,eMH,eMV,gap,pw,ph,col,row,unitW,unitH,cellW,cellH,unitPcs,availW,availH,r,totalPcs,util};
 
-  const safeInfo=safe>0?`A料安全边四周各 ${safe} mm（料条之间共享一条），板间间隙 ${gap} mm；`:`板间间隙 ${gap} mm；`;
+  const _sr=safeRange();
+  const rangeInfo=(_sr[1]>_sr[0])?`（区间 ${_sr[0]}-${_sr[1]} 内自动取最优）`:'';
+  const safeInfo=safe>0?`A料安全边四周各 ${safe} mm${rangeInfo}（料条之间共享一条），板间间隙 ${gap} mm；`:`板间间隙 ${gap} mm；`;
   const edgeInfo=`${safeInfo}工艺边 上${eT}/中横${eMH}/下${eB}、左${eL}/中竖${eMV}/右${eR} mm，成品区 ${unitW.toFixed(2)} × ${unitH.toFixed(2)} mm`;
   let hint = MODE==='mc'
     ? `模具外框尺寸（含工艺边）<b>${cellW.toFixed(2)} × ${cellH.toFixed(2)} mm</b>（${col}×${row}=${unitPcs}片）。${edgeInfo}。`
